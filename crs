@@ -1,0 +1,2630 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบติดตามและคัดแยกไฟล์รายงาน ชมส. 2570 (จับคู่วันที่อัตโนมัติ ±2–3 วัน)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS สำหรับอ่านและแสดงตัวอย่างไฟล์ Excel สดบนหน้าเว็บ -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <!-- ฟอนต์ภาษาไทย Sarabun -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Sarabun', 'sans-serif'] },
+          colors: {
+            navy: {
+              50: '#EEF3FF',
+              100: '#DBE6FE',
+              200: '#BFD3FE',
+              600: '#25428A',
+              700: '#1B316B',
+              800: '#152759',
+              900: '#0F1F4B'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body { font-family: 'Sarabun', sans-serif; }
+    .shadow-xs { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); }
+    .animate-fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    /* สไตล์ตาราง Excel พรีวิวและตารางสรุป */
+    .excel-grid th, .excel-grid td {
+      border: 1px solid #cbd5e1;
+      padding: 6px 8px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .excel-grid thead th {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: #f1f5f9;
+      color: #0f172a;
+      font-weight: 700;
+    }
+    .summary-input {
+      width: 100%;
+      min-width: 62px;
+      text-align: right;
+      padding: 4px 6px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      font-weight: 600;
+      font-size: 13px;
+      outline: none;
+      transition: all 0.15s;
+    }
+    .summary-input:focus {
+      border-color: #1b316b;
+      box-shadow: 0 0 0 2px rgba(27, 49, 107, 0.18);
+      background: #eff6ff;
+    }
+    .summary-input.changed {
+      background: #fef9c3;
+      border-color: #eab308;
+    }
+    .summary-text-input {
+      width: 100%;
+      min-width: 140px;
+      text-align: left;
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      font-weight: 500;
+      font-size: 12px;
+      outline: none;
+      transition: all 0.15s;
+    }
+    .summary-text-input:focus {
+      border-color: #1b316b;
+      box-shadow: 0 0 0 2px rgba(27, 49, 107, 0.18);
+      background: #eff6ff;
+    }
+    .summary-text-input.changed {
+      background: #fef9c3;
+      border-color: #eab308;
+    }
+    /* ซ่อนส่วนควบคุมตอนสั่งพิมพ์ */
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #ffffff !important; }
+      .print-full { max-width: 100% !important; padding: 0 !important; margin: 0 !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- ==================== แถบนำทางด้านบน (Top Header) ==================== -->
+  <header class="bg-navy-900 text-white sticky top-0 z-30 shadow-md no-print">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- โลโก้และชื่อระบบ -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-400 text-navy-900 flex items-center justify-center font-extrabold text-lg shadow-sm shrink-0">
+          ชมส
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-bold leading-tight">ระบบติดตามและคัดแยกไฟล์รายงาน ชมส. 2570</h1>
+            <span id="demoModeBadge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-200 border border-amber-300/40">
+              โหมดทดสอบ Preview
+            </span>
+          </div>
+          <p class="text-[11px] text-blue-200">ระดับ 10 กองบัญชาการ (บช.น. และ ภ.1–ภ.9) &bull; LINE Bot เก็บไฟล์และจับคู่วันที่อัตโนมัติ</p>
+        </div>
+      </div>
+
+      <!-- เมนูหลัก 3 หน้า -->
+      <nav class="flex items-center gap-1.5 bg-navy-800/80 p-1 rounded-2xl border border-white/10">
+        <button type="button" onclick="switchTab('TRACKER')" id="tabBtn-TRACKER"
+          class="nav-tab-btn px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+          <span>✅ เช็กการส่งงาน 10 บช.</span>
+        </button>
+        <button type="button" onclick="switchTab('FILES')" id="tabBtn-FILES"
+          class="nav-tab-btn px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+          <span>📂 คัดแยกและพรีวิวไฟล์</span>
+          <span id="navUnsortedBadge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white">0</span>
+        </button>
+        <button type="button" onclick="switchTab('SUMMARY')" id="tabBtn-SUMMARY"
+          class="nav-tab-btn px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+          <span>📊 สรุปตัวเลข 10 บช.</span>
+        </button>
+      </nav>
+
+      <!-- ปุ่มเครื่องมือด้านขวา -->
+      <div class="flex items-center gap-2">
+        <a id="openSheetBtn" href="#" target="_blank" rel="noopener noreferrer"
+          class="hidden items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+          <span>Google Sheets</span>
+        </a>
+        <button type="button" onclick="loadAppData(true)"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/20 text-white border border-white/15 transition">
+          <svg id="refreshIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>รีเฟรช</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== เนื้อหาหลัก ==================== -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 print-full">
+
+    <!-- ================================================================== -->
+    <!-- หน้า 1: เช็กการส่งงาน 10 บช. (ใครส่งแล้ว / ใครยังไม่ส่ง แยกตามวงรอบ) -->
+    <!-- ================================================================== -->
+    <section id="view-TRACKER" class="space-y-4 animate-fade-in">
+
+      <!-- หัวข้อ + ตัวเลือกวงรอบตามวันที่อัตโนมัติ -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900">ติดตามสถานะการส่งไฟล์รายงาน (10 กองบัญชาการ)</h2>
+          <p class="text-sm text-slate-500 mt-0.5">
+            บอทอ่านวันที่จากไฟล์แล้วจัดเข้าวงรอบให้อัตโนมัติ (<b>±2–3 วัน</b>) &bull; ไฟล์ที่ระบุวันไม่ได้จะเก็บไว้ในคิวรอระบุภายหลัง
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <div class="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border-2 border-navy-600/30 shadow-xs">
+            <span class="text-xs font-bold text-navy-800">📅 วงรอบวันที่:</span>
+            <select id="trackerRoundSelect" onchange="onTrackerRoundChange()"
+              class="text-xs sm:text-sm font-bold text-navy-900 bg-transparent outline-none cursor-pointer max-w-[260px]">
+            </select>
+          </div>
+          <button type="button" onclick="openRoundModal()"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-navy-900 bg-amber-300 hover:bg-amber-400 shadow-xs transition">
+            ⚙️ ตั้งวันที่วงรอบ (±วัน)
+          </button>
+          <button id="autoMatchBtn" type="button" onclick="runAutoMatchPending()"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 transition">
+            ⚡ จับคู่วันที่อัตโนมัติ
+          </button>
+          <button type="button" onclick="window.print()"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-navy-700 hover:bg-navy-800 shadow-xs transition">
+            พิมพ์ตาราง
+          </button>
+        </div>
+      </div>
+
+      <!-- แถบข้อมูลช่วงวันที่ของวงรอบที่เลือก + แจ้งเตือนไฟล์รอระบุวันที่ -->
+      <div id="trackerRoundInfoBar" class="hidden bg-blue-50/80 border border-blue-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-navy-900 no-print">
+        <div id="trackerRoundInfoText" class="font-medium"></div>
+        <button id="trackerPendingDateLink" type="button" onclick="openPendingRoundFiles()"
+          class="hidden px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold transition">
+          ดูไฟล์รอระบุวันที่/วงรอบ &rarr;
+        </button>
+      </div>
+
+      <!-- การ์ด KPI 4 ใบ -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+          <p id="kpiFilesLabel" class="text-xs font-medium text-slate-500">ไฟล์ในวงรอบที่เลือก</p>
+          <p id="kpiTotalFiles" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div onclick="openPendingRoundFiles()" class="cursor-pointer bg-white rounded-2xl border border-amber-300 p-4 shadow-xs bg-amber-50/40 hover:bg-amber-50 transition">
+          <p class="text-xs font-bold text-amber-800">⏳ รอระบุวันที่ / บช. / เรื่อง</p>
+          <div class="flex items-baseline justify-between mt-1">
+            <p id="kpiUnsorted" class="text-2xl sm:text-3xl font-bold text-amber-600">0</p>
+            <span class="text-[11px] font-bold text-amber-700 underline">คลิกไปจัดการ &rarr;</span>
+          </div>
+          <p id="kpiPendingSubText" class="text-[10px] text-amber-700/80 mt-0.5"></p>
+        </div>
+        <div class="bg-white rounded-2xl border border-emerald-200 p-4 shadow-xs bg-emerald-50/30">
+          <p id="kpiTopicSubLabel" class="text-xs font-medium text-emerald-700">ส่งแล้ว (ในเรื่องที่เลือกเช็ก)</p>
+          <p id="kpiTopicSubmitted" class="text-2xl sm:text-3xl font-bold text-emerald-600 mt-1">0 / 10 บช.</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-rose-200 p-4 shadow-xs bg-rose-50/30">
+          <p id="kpiTopicPendLabel" class="text-xs font-medium text-rose-700">ยังไม่ส่ง (ในเรื่องที่เลือกเช็ก)</p>
+          <p id="kpiTopicPending" class="text-2xl sm:text-3xl font-bold text-rose-600 mt-1">10 บช.</p>
+        </div>
+      </div>
+
+      <!-- กล่องเช็กหน่วยที่ยังไม่ส่ง + ปุ่มคัดลอกข้อความทวงงานส่ง LINE -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm font-bold text-navy-900">🔎 เช็กด่วนใครยังไม่ส่ง เรื่อง:</span>
+            <select id="missingTopicSelect" onchange="renderMissingPanel()"
+              class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs sm:text-sm font-bold text-navy-900 bg-slate-50 outline-none focus:ring-2 focus:ring-navy-600">
+            </select>
+          </div>
+          <button type="button" onclick="copyMissingListForLine()"
+            class="no-print inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition">
+            <span>📋 คัดลอกข้อความทวงงานส่งกลุ่ม LINE</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
+            <p class="text-xs font-bold text-emerald-800 mb-2">✅ บช. ที่ส่งไฟล์แล้ว (<span id="missingSentCount">0</span>/10)</p>
+            <div id="missingSentChips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div class="rounded-xl border border-rose-200 bg-rose-50/40 p-3">
+            <p class="text-xs font-bold text-rose-800 mb-2">⏳ บช. ที่ยังไม่ส่ง (<span id="missingPendCount">10</span>/10)</p>
+            <div id="missingPendChips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ตารางเมทริกซ์ 10 บช. x ทุกเรื่องรายงาน -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-4 py-3 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold">ตารางสถานะการส่งไฟล์แยกรายกองบัญชาการ (10 บช. &times; ทุกเรื่อง)</h3>
+            <p class="text-[11px] text-blue-200">คลิกที่ช่องสีเขียว (ส่งแล้ว) เพื่อเปิดดูตัวอย่างไฟล์และตรวจสอบทันที</p>
+          </div>
+          <span id="matrixRoundBadge" class="px-2.5 py-1 rounded-lg bg-white/15 text-xs font-bold text-amber-200"></span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs border-collapse">
+            <thead id="trackerMatrixHead"></thead>
+            <tbody id="trackerMatrixBody" class="divide-y divide-slate-200"></tbody>
+            <tfoot id="trackerMatrixFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- หน้า 2: คัดแยกและพรีวิวไฟล์ทันที (Split-View)                      -->
+    <!-- ================================================================== -->
+    <section id="view-FILES" class="hidden space-y-4 animate-fade-in">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900">คัดแยกไฟล์และแสดงตัวอย่างทันที</h2>
+          <p class="text-sm text-slate-500 mt-0.5">คลิกที่ไฟล์ฝั่งซ้ายเพื่อดูเนื้อหา Excel/PDF ฝั่งขวาทันที พร้อมจิ้มเลือก <b>วงรอบ / บช. / เรื่อง</b> และย้ายโฟลเดอร์ Drive อัตโนมัติ</p>
+        </div>
+        <button type="button" onclick="runAutoMatchPending()"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 transition self-start sm:self-auto">
+          ⚡ สแกนจับคู่วันที่อัตโนมัติ
+        </button>
+      </div>
+
+      <!-- แถบตัวกรองด่วน (Filter Bar) -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs space-y-3">
+        <!-- ปุ่มสลับโหมดกรองเร็ว -->
+        <div class="flex flex-wrap items-center gap-1.5" id="fileQuickFilterPills">
+          <button type="button" onclick="setFileQuickFilter('ALL')" data-qf="ALL" class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition">ทั้งหมด</button>
+          <button type="button" onclick="setFileQuickFilter('PENDING_ROUND')" data-qf="PENDING_ROUND" class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition">⏳ รอระบุวันที่/วงรอบ <span id="qfPendingRoundCount"></span></button>
+          <button type="button" onclick="setFileQuickFilter('UNSORTED')" data-qf="UNSORTED" class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition">⚠️ ยังไม่ระบุ บช./เรื่อง</button>
+          <button type="button" onclick="setFileQuickFilter('รอตรวจสอบ')" data-qf="รอตรวจสอบ" class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition">รอตรวจสอบ</button>
+          <button type="button" onclick="setFileQuickFilter('ตรวจรับแล้ว')" data-qf="ตรวจรับแล้ว" class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition">ตรวจรับแล้ว</button>
+          <button type="button" onclick="setFileQuickFilter('ส่งแก้ไข')" data-qf="ส่งแก้ไข" class="qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition">ส่งแก้ไข</button>
+        </div>
+
+        <!-- ค้นหา + กรองวงรอบ + กรอง บช. + กรองเรื่อง -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <div class="sm:col-span-3 relative">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+            </svg>
+            <input id="fileSearchInput" type="text" oninput="renderFilesList()"
+              placeholder="ค้นหาชื่อไฟล์, ผู้ส่ง..."
+              class="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-xl bg-white outline-none focus:ring-2 focus:ring-navy-600" />
+          </div>
+          <div class="sm:col-span-3">
+            <select id="fileFilterRound" onchange="renderFilesList()"
+              class="w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white outline-none">
+            </select>
+          </div>
+          <div class="sm:col-span-2">
+            <select id="fileFilterBureau" onchange="renderFilesList()"
+              class="w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white outline-none">
+            </select>
+          </div>
+          <div class="sm:col-span-4 flex gap-2">
+            <select id="fileFilterTopic" onchange="renderFilesList()"
+              class="w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white outline-none">
+            </select>
+            <button type="button" onclick="resetFileFilters()"
+              class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 shrink-0">
+              ล้าง
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- พื้นที่ทำงานแบบแบ่ง 2 ฝั่ง (ซ้าย: รายการไฟล์ / ขวา: พรีวิว + คัดแยก) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <!-- ฝั่งซ้าย: รายการไฟล์ -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col max-h-[76vh]">
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <span id="filesListCount" class="text-xs font-bold text-slate-700">รายการไฟล์ (0 ไฟล์)</span>
+            <span class="text-[11px] text-slate-400">คลิกเพื่อดูตัวอย่างไฟล์</span>
+          </div>
+          <div id="filesListContainer" class="divide-y divide-slate-100 overflow-y-auto flex-1"></div>
+        </div>
+
+        <!-- ฝั่งขวา: แผงคัดแยก + ตัวอย่างไฟล์สด -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col min-h-[540px] max-h-[76vh]">
+          <!-- ส่วนหัวและแผงควบคุมคัดแยก -->
+          <div class="bg-navy-900 text-white p-4 space-y-3 shrink-0">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p id="sorterMeta" class="text-[11px] text-blue-200">เลือกไฟล์จากรายการฝั่งซ้าย</p>
+                <h3 id="sorterTitle" class="text-sm sm:text-base font-bold truncate mt-0.5">ยังไม่ได้เลือกไฟล์</h3>
+              </div>
+              <div id="sorterTopActions" class="hidden shrink-0">
+                <a id="sorterOpenDriveBtn" href="#" target="_blank" rel="noopener noreferrer"
+                  class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-white/15 hover:bg-white/25 text-white transition">
+                  📂 เปิดเต็มจอใน Drive
+                </a>
+              </div>
+            </div>
+
+            <!-- แผงจิ้มเลือก วงรอบ / วันที่ในไฟล์ / บช. / เรื่อง / สถานะ อย่างรวดเร็ว -->
+            <div id="sorterControlsPanel" class="hidden pt-3 border-t border-white/15 space-y-3">
+              <!-- แถบแนะนำวันที่ที่สแกนเจอจากเนื้อหา Excel อัตโนมัติ -->
+              <div id="excelDateHintBanner" class="hidden px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-300/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span id="excelDateHintText" class="text-emerald-100 font-semibold"></span>
+                <button type="button" onclick="applyDetectedExcelDate()"
+                  class="px-2.5 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-900 font-bold text-[11px] transition">
+                  ใช้วันที่/วงรอบนี้ทันที
+                </button>
+              </div>
+
+              <!-- 1. เลือกวงรอบ + วันที่ในไฟล์ -->
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                <div class="sm:col-span-7">
+                  <label class="block text-[11px] text-blue-200 mb-1">1. วงรอบตามวันที่ (ปล่อยว่างไว้ได้ถ้ายังไม่ระบุ):</label>
+                  <select id="sorterRoundSelect"
+                    class="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 outline-none"></select>
+                </div>
+                <div class="sm:col-span-5">
+                  <label class="block text-[11px] text-blue-200 mb-1">วันที่ในไฟล์ (แก้เพื่อจับคู่วงรอบอัตโนมัติ):</label>
+                  <input id="sorterFileDateInput" type="date" onchange="onSorterFileDateChange()"
+                    class="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 outline-none" />
+                </div>
+              </div>
+
+              <!-- 2. ปุ่มจิ้มเลือก 10 บช. ใน 1 คลิก -->
+              <div>
+                <p class="text-[11px] text-blue-200 font-semibold mb-1.5">2. จิ้มเลือกกองบัญชาการ (บช./ภ.):</p>
+                <div id="sorterBureauButtons" class="flex flex-wrap gap-1.5"></div>
+              </div>
+
+              <!-- 3. เลือกเรื่อง + สถานะ + หมายเหตุ + ปุ่มบันทึก -->
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                <div class="sm:col-span-5">
+                  <label class="block text-[11px] text-blue-200 mb-1">3. เรื่อง / ประเภทรายงาน</label>
+                  <select id="sorterTopicSelect"
+                    class="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 outline-none"></select>
+                </div>
+                <div class="sm:col-span-3">
+                  <label class="block text-[11px] text-blue-200 mb-1">4. สถานะตรวจรับ</label>
+                  <select id="sorterStatusSelect"
+                    class="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-50 text-amber-900 outline-none">
+                    <option value="ตรวจรับแล้ว">✅ ตรวจรับแล้ว</option>
+                    <option value="รอตรวจสอบ">⏳ รอตรวจสอบ</option>
+                    <option value="ส่งแก้ไข">⚠️ ส่งแก้ไข</option>
+                    <option value="ไม่เกี่ยวข้อง">➖ ไม่เกี่ยวข้อง</option>
+                  </select>
+                </div>
+                <div class="sm:col-span-4">
+                  <button id="sorterSaveBtn" type="button" onclick="saveFileClassification()"
+                    class="w-full px-3 py-2 rounded-lg text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-white shadow-sm transition disabled:opacity-60">
+                    💾 บันทึกการจัดหมวดหมู่
+                  </button>
+                </div>
+              </div>
+              <div>
+                <input id="sorterNoteInput" type="text" placeholder="หมายเหตุเพิ่มเติม (ถ้ามี เช่น ขาดหน้าที่ 2, ส่งครบแล้ว)..."
+                  class="w-full px-3 py-1.5 rounded-lg text-xs bg-white/10 text-white placeholder-blue-200/70 border border-white/20 outline-none focus:bg-white/20" />
+              </div>
+            </div>
+          </div>
+
+          <!-- แถบสลับชีต Excel (แสดงเฉพาะไฟล์ Excel) -->
+          <div id="previewSheetBar" class="hidden px-3 py-2 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div id="previewSheetTabs" class="flex flex-wrap items-center gap-1"></div>
+            <span id="previewSheetMeta" class="text-[11px] text-slate-500"></span>
+          </div>
+
+          <!-- พื้นที่แสดงตัวอย่างไฟล์ -->
+          <div id="sorterPreviewBody" class="flex-1 overflow-auto bg-slate-50/70 p-6 flex items-center justify-center">
+            <div class="text-center text-slate-400 space-y-2">
+              <div class="text-4xl">📄</div>
+              <p class="text-sm font-semibold text-slate-500">คลิกเลือกรายการไฟล์ฝั่งซ้ายเพื่อแสดงตัวอย่างทันที</p>
+              <p class="text-xs">รองรับตาราง Excel สด (สลับชีตได้) และ PDF/รูปภาพ</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- หน้า 3: สรุปตัวเลขระดับ 10 บช. (บันทึกทับ ไม่บวกทบ + วางจาก Excel) -->
+    <!-- ================================================================== -->
+    <section id="view-SUMMARY" class="hidden space-y-4 animate-fade-in">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900">ตารางสรุปตัวเลขรวมระดับ 10 กองบัญชาการ</h2>
+          <p class="text-sm text-slate-500 mt-0.5">
+            บันทึกเฉพาะยอดรวมระดับ <b>บช.น. และ ภ.1–ภ.9</b> (บันทึกทับค่าเดิม ไม่บวกทบ) &bull; รองรับการก๊อปวาง <b>Ctrl+V</b> จาก Excel ลงตารางได้ทันที
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <button type="button" onclick="openRevisionModal()"
+            class="px-3 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-xs transition">
+            📜 ประวัติค่าเดิมย้อนหลัง
+          </button>
+          <button type="button" onclick="exportSummaryCSV()"
+            class="px-3 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-emerald-700 border border-emerald-300 shadow-xs transition">
+            ⬇️ ส่งออก Excel (CSV)
+          </button>
+          <button type="button" onclick="window.print()"
+            class="px-3 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-navy-800 border border-slate-300 shadow-xs transition">
+            🖨️ พิมพ์ / PDF
+          </button>
+          <button id="summarySaveBtn" type="button" onclick="saveSummaryBatch()"
+            class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition disabled:opacity-60">
+            💾 บันทึกทับยอด 10 บช.
+          </button>
+        </div>
+      </div>
+
+      <!-- แถบเลือกแบบฟอร์มสรุปครบทั้ง 8 หัวข้อ + ช่องระบุรอบรายงาน -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-xs space-y-2.5 no-print">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div id="summaryFormTabs" class="flex flex-wrap items-center gap-1.5"></div>
+          <div class="flex items-center gap-2 shrink-0">
+            <label class="text-xs font-bold text-slate-600">รอบรายงาน:</label>
+            <input id="summaryReportPeriod" type="text" placeholder="เช่น รอบวันที่ 10 ธ.ค. 69"
+              class="px-3 py-1.5 text-xs font-bold border border-slate-300 rounded-xl w-48 outline-none focus:ring-2 focus:ring-navy-600" />
+          </div>
+        </div>
+        <div id="summaryLinkToolBar" class="hidden pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="text-slate-600">📎 หัวข้อนี้รองรับการเก็บ <b>ลิงก์ไฟล์เอกสาร</b> และสามารถดึงลิงก์ไฟล์ที่ บช. ส่งเข้ากลุ่ม LINE มาใส่ให้อัตโนมัติ</span>
+          <button type="button" onclick="pullAllLineLinksForCurrentForm()"
+            class="px-3 py-1.5 rounded-xl font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 transition">
+            ⚡ ดึงลิงก์ไฟล์ล่าสุดจาก LINE ทั้ง 10 บช.
+          </button>
+        </div>
+      </div>
+
+      <!-- ตารางกรอกและสรุปตัวเลข 10 บช. -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-4 py-3 bg-navy-900 text-white flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 id="summaryTableTitle" class="text-sm sm:text-base font-bold">ตารางสรุป</h3>
+            <p class="text-[11px] text-blue-200">ช่องสีเหลือง = มีการแก้ไขจากค่าเดิม (แสดงค่าเดิมและผลต่าง +/- ด้านล่างช่อง)</p>
+          </div>
+          <span id="summaryChangedBadge" class="hidden px-2.5 py-1 rounded-lg bg-amber-400 text-navy-900 text-xs font-extrabold"></span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs border-collapse">
+            <thead id="summaryTableHead"></thead>
+            <tbody id="summaryTableBody" class="divide-y divide-slate-200"></tbody>
+            <tfoot id="summaryTableFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== Modal ประวัติค่าเดิมย้อนหลัง ==================== -->
+  <div id="revisionModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60">
+    <div class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[82vh] animate-fade-in">
+      <div class="bg-navy-900 text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold">ประวัติการอัปเดตตัวเลขระดับ บช. (ย้อนหลัง)</h3>
+          <p id="revisionModalSub" class="text-xs text-blue-200 mt-0.5">เก็บหลักฐานค่าเดิมก่อนบันทึกทับทุกครั้ง</p>
+        </div>
+        <button type="button" onclick="closeRevisionModal()" class="p-1.5 rounded-lg hover:bg-white/15 text-lg leading-none">&times;</button>
+      </div>
+      <div id="revisionModalBody" class="p-4 overflow-y-auto space-y-2.5 bg-slate-50 flex-1"></div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal จัดการวันที่วงรอบอัตโนมัติ (±2–3 วัน) ==================== -->
+  <div id="roundModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[86vh] animate-fade-in">
+      <div class="bg-navy-900 text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold">📅 ตั้งค่าวันที่วงรอบอัตโนมัติ (±2–3 วัน)</h3>
+          <p class="text-xs text-blue-200 mt-0.5">บอทจะอ่านวันที่จากไฟล์แล้วจัดเข้าวงรอบที่ตรงกันให้อัตโนมัติ ไม่ต้องคอยสลับรอบเอง</p>
+        </div>
+        <button type="button" onclick="closeRoundModal()" class="p-1.5 rounded-lg hover:bg-white/15 text-lg leading-none">&times;</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-5 bg-slate-50 flex-1">
+        <!-- ปุ่มทางลัดสร้างรอบทุกวันพฤหัสบดีอัตโนมัติ -->
+        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h4 class="text-sm font-bold text-emerald-900">⚡ สร้างวงรอบทุกวันพฤหัสบดีอัตโนมัติ (แนะนำ)</h4>
+            <p class="text-xs text-emerald-700 mt-0.5">สร้างล่วงหน้า 4 สัปดาห์ทีเดียว บอทจะเก็บไฟล์เข้าแต่ละสัปดาห์ให้อัตโนมัติ (±3 วัน)</p>
+          </div>
+          <button id="genThursdayBtn" type="button" onclick="generateThursdayRoundsUI()"
+            class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs shrink-0 transition">
+            สร้าง 4 สัปดาห์ทันที
+          </button>
+        </div>
+
+        <!-- ฟอร์มเพิ่มวงรอบตามวันที่เอง -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+          <h4 class="text-sm font-bold text-navy-900">➕ เพิ่มวันที่วงรอบใหม่</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <div class="sm:col-span-4">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">วันที่วงรอบ (เป้าหมาย)</label>
+              <input id="newRoundDate" type="date" onchange="autoFillNewRoundName()"
+                class="w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-navy-600" />
+            </div>
+            <div class="sm:col-span-3">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">ระยะเผื่ออัตโนมัติ</label>
+              <select id="newRoundTolerance"
+                class="w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white outline-none">
+                <option value="3">± 3 วัน (แนะนำ)</option>
+                <option value="2">± 2 วัน</option>
+                <option value="1">± 1 วัน</option>
+                <option value="0">ตรงวันเป๊ะ</option>
+              </select>
+            </div>
+            <div class="sm:col-span-5">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">ชื่อวงรอบ (แก้ได้)</label>
+              <input id="newRoundName" type="text" placeholder="เช่น รอบวันที่ 17 ธ.ค. 69"
+                class="w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-navy-600" />
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <span class="text-[11px] text-slate-500">* เมื่อเพิ่มรอบใหม่ ระบบจะดึงไฟล์รอที่มีวันที่ตรงเข้าวงรอบนี้ให้ทันที</span>
+            <button id="createRoundBtn" type="button" onclick="createNewRoundUI()"
+              class="px-4 py-2 rounded-xl text-xs font-bold bg-navy-700 hover:bg-navy-800 text-white shadow-xs transition">
+              + เพิ่มวงรอบนี้
+            </button>
+          </div>
+        </div>
+
+        <!-- รายการวงรอบที่มีอยู่ทั้งหมด -->
+        <div class="space-y-2">
+          <h4 class="text-xs font-bold text-slate-600">รายการวงรอบทั้งหมดที่มีในระบบ</h4>
+          <div id="roundsModalList" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Toast แจ้งเตือน ==================== -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none no-print"></div>
+
+  <script>
+    // ========================================================================
+    // 1. ค่าตั้งต้นและโครงสร้างแบบฟอร์มสรุป 10 บช.
+    // ========================================================================
+    const IS_GAS = (typeof google !== 'undefined' && google.script && google.script.run);
+
+    const DEFAULT_BUREAUS = ['บช.น.', 'ภ.1', 'ภ.2', 'ภ.3', 'ภ.4', 'ภ.5', 'ภ.6', 'ภ.7', 'ภ.8', 'ภ.9'];
+
+    const DEFAULT_TOPICS = [
+      { key: 'FORM_1_1', label: '1.1 ตำรวจเกษียณฯ (สรุป)', short: '1.1 เกษียณฯ', folderName: '01_ตำรวจเกษียณจิตอาสา' },
+      { key: 'FORM_1_2', label: '1.2 บัญชีรายชื่อเกษียณฯ', short: '1.2 รายชื่อ', folderName: '01_ตำรวจเกษียณจิตอาสา' },
+      { key: 'FORM_2',   label: '2. ความต้องการ ปชช. (12 ข้อ)', short: '2. ปชช. 12ข้อ', folderName: '02_ความต้องการปชช_12ข้อ' },
+      { key: 'FORM_3',   label: '3. ความต้องการ ปชช. (4 ข้อ)', short: '3. ปชช. 4ข้อ', folderName: '03_ความต้องการปชช_4ข้อ' },
+      { key: 'FORM_4',   label: '4. จำนวนคนคลุ้มคลั่ง', short: '4. คลุ้มคลั่ง', folderName: '04_บุคคลคลุ้มคลั่ง' },
+      { key: 'FORM_5',   label: '5. ครอบครองพื้นที่สื่อ', short: '5. พื้นที่สื่อ', folderName: '05_การครอบครองพื้นที่สื่อ' },
+      { key: 'FORM_7',   label: '7. สำรวจบุคคลคลุ้มคลั่ง', short: '7. สำรวจฯ', folderName: '04_บุคคลคลุ้มคลั่ง' },
+      { key: 'OTHER',    label: 'อื่นๆ / คำสั่ง / MOU', short: 'อื่นๆ/MOU', folderName: '06_รายงานอื่นๆ_และคำสั่ง' }
+    ];
+
+    const SUMMARY_FORMS = {
+      FORM_1_1: {
+        key: 'FORM_1_1',
+        short: '1.1 เกษียณฯ (สรุป)',
+        title: 'แบบฟอร์ม 1.1 สรุปจำนวนตำรวจเกษียณจิตอาสา (ระดับ 10 บช.)',
+        columns: [
+          { key: 'male', label: 'ชาย (นาย)', type: 'number' },
+          { key: 'female', label: 'หญิง (นาย)', type: 'number' },
+          { key: 'total', label: 'รวมทั้งหมด', type: 'computed', sumOf: ['male', 'female'] },
+          { key: 'active', label: 'ร่วมกิจกรรมแล้ว', type: 'number' }
+        ]
+      },
+      FORM_1_2: {
+        key: 'FORM_1_2',
+        short: '1.2 บัญชีรายชื่อเกษียณฯ',
+        title: 'แบบฟอร์ม 1.2 บัญชีรายชื่อตำรวจเกษียณจิตอาสา (สรุปรายชื่อและไฟล์เอกสาร 10 บช.)',
+        columns: [
+          { key: 'totalNames', label: 'จำนวนรายชื่อ (นาย)', type: 'number' },
+          { key: 'withPhone', label: 'มีเบอร์โทรติดต่อได้', type: 'number' },
+          { key: 'joinedVol', label: 'ประสงค์ร่วมจิตอาสา', type: 'number' },
+          { key: 'fileLink', label: 'ลิงก์ไฟล์บัญชีรายชื่อ (Excel/Drive)', type: 'link' },
+          { key: 'note', label: 'หมายเหตุ / สน.สภ.รับผิดชอบ', type: 'text' }
+        ]
+      },
+      FORM_2: {
+        key: 'FORM_2',
+        short: '2. ปชช. 12 ข้อ',
+        title: 'แบบฟอร์ม 2 ความต้องการของประชาชน 12 ข้อ (ระดับ 10 บช.)',
+        columns: [
+          { key: 'c1', label: '1.ระเบียบฯ', type: 'number' },
+          { key: 'c2', label: '2.ยาเสพติด', type: 'number' },
+          { key: 'c3', label: '3.เศรษฐกิจ', type: 'number' },
+          { key: 'c4', label: '4.สาธารณูปโภค', type: 'number' },
+          { key: 'c5', label: '5.จราจร', type: 'number' },
+          { key: 'c6', label: '6.อาชญากรรม', type: 'number' },
+          { key: 'c7', label: '7.สิ่งแวดล้อม', type: 'number' },
+          { key: 'c8', label: '8.การศึกษา', type: 'number' },
+          { key: 'c9', label: '9.สาธารณสุข', type: 'number' },
+          { key: 'c10', label: '10.ท่องเที่ยว', type: 'number' },
+          { key: 'c11', label: '11.ออนไลน์', type: 'number' },
+          { key: 'c12', label: '12.อื่นๆ', type: 'number' },
+          { key: 'total', label: 'รวมเรื่อง', type: 'computed', sumOf: ['c1','c2','c3','c4','c5','c6','c7','c8','c9','c10','c11','c12'] },
+          { key: 'resolved', label: 'แก้ไขแล้ว', type: 'number' }
+        ]
+      },
+      FORM_3: {
+        key: 'FORM_3',
+        short: '3. ปชช. 4 ข้อเร่งด่วน',
+        title: 'แบบฟอร์ม 3 ความต้องการของประชาชน 4 ข้อเร่งด่วน (ระดับ 10 บช.)',
+        columns: [
+          { key: 'u1', label: '1.ยาเสพติด', type: 'number' },
+          { key: 'u2', label: '2.อาชญากรรม/ออนไลน์', type: 'number' },
+          { key: 'u3', label: '3.หนี้นอกระบบ/ศก.', type: 'number' },
+          { key: 'u4', label: '4.ผู้มีอิทธิพล/ปืน', type: 'number' },
+          { key: 'total', label: 'รวมเร่งด่วน', type: 'computed', sumOf: ['u1', 'u2', 'u3', 'u4'] },
+          { key: 'resolved', label: 'ดำเนินการแล้ว', type: 'number' }
+        ]
+      },
+      FORM_4: {
+        key: 'FORM_4',
+        short: '4. คนคลุ้มคลั่ง',
+        title: 'แบบฟอร์ม 4 จำนวนประเภทบุคคลคลุ้มคลั่ง (ระดับ 10 บช.)',
+        columns: [
+          { key: 'green', label: 'สีเขียว (ปกติ)', type: 'number' },
+          { key: 'yellow', label: 'สีเหลือง (เฝ้าระวัง)', type: 'number' },
+          { key: 'orange', label: 'สีส้ม (เสี่ยงสูง)', type: 'number' },
+          { key: 'red', label: 'สีแดง (อันตราย)', type: 'number' },
+          { key: 'total', label: 'รวมทั้งหมด', type: 'computed', sumOf: ['green', 'yellow', 'orange', 'red'] },
+          { key: 'treated', label: 'ส่งบำบัดแล้ว', type: 'number' }
+        ]
+      },
+      FORM_5: {
+        key: 'FORM_5',
+        short: '5. พื้นที่สื่อ',
+        title: 'แบบฟอร์ม 5 การครอบครองพื้นที่สื่อประชาสัมพันธ์ (ระดับ 10 บช.)',
+        columns: [
+          { key: 'fb', label: 'Facebook (โพสต์)', type: 'number' },
+          { key: 'tiktok', label: 'TikTok (คลิป)', type: 'number' },
+          { key: 'yt', label: 'YouTube (คลิป)', type: 'number' },
+          { key: 'other', label: 'LINE/สื่ออื่นๆ', type: 'number' },
+          { key: 'total', label: 'รวมชิ้นงาน', type: 'computed', sumOf: ['fb', 'tiktok', 'yt', 'other'] },
+          { key: 'reach', label: 'ยอดเข้าถึง (Reach)', type: 'number' }
+        ]
+      },
+      FORM_7: {
+        key: 'FORM_7',
+        short: '7. สำรวจบุคคลคลุ้มคลั่ง',
+        title: 'แบบฟอร์ม 7 ฟอร์มสำรวจบุคคลคลุ้มคลั่ง (สรุปยอดสำรวจและไฟล์เอกสาร 10 บช.)',
+        columns: [
+          { key: 'totalSurveyed', label: 'สำรวจทั้งหมด (ราย)', type: 'number' },
+          { key: 'causeDrug', label: 'สาเหตุยาเสพติด', type: 'number' },
+          { key: 'causePsych', label: 'จิตเวช/สุรา', type: 'number' },
+          { key: 'riskHigh', label: 'เสี่ยงสูง/เฝ้าระวัง', type: 'number' },
+          { key: 'treated', label: 'ส่งบำบัด/พบแพทย์แล้ว', type: 'number' },
+          { key: 'fileLink', label: 'ลิงก์ไฟล์แบบสำรวจ (Excel/Drive)', type: 'link' }
+        ]
+      },
+      OTHER: {
+        key: 'OTHER',
+        short: 'อื่นๆ / คำสั่ง / MOU',
+        title: 'เอกสารอื่นๆ / คำสั่งแต่งตั้ง / MOU (เก็บเป็นลิงก์และไฟล์เอกสารระดับ 10 บช.)',
+        columns: [
+          { key: 'docTitle', label: 'ชื่อเรื่อง / คำสั่ง / MOU', type: 'text', placeholder: 'เช่น คำสั่งแต่งตั้งคณะทำงาน ชมส. 2570' },
+          { key: 'docType', label: 'ประเภทเอกสาร', type: 'text', placeholder: 'คำสั่ง / MOU / แผนฯ' },
+          { key: 'fileLink', label: 'ลิงก์ไฟล์เอกสาร (Google Drive / URL)', type: 'link' },
+          { key: 'note', label: 'เลขที่หนังสือ / วันที่ / หมายเหตุ', type: 'text', placeholder: 'เช่น ที่ 0007.24/...' }
+        ]
+      }
+    };
+
+    const STATE = {
+      orgName: 'สำนักงานตำรวจแห่งชาติ (ตร.)',
+      bureaus: [...DEFAULT_BUREAUS],
+      topics: [...DEFAULT_TOPICS],
+      rounds: [],
+      selectedRoundId: 'ALL', // roundId | 'PENDING' | 'ALL'
+      defaultToleranceDays: 3,
+      activeTab: 'TRACKER', // 'TRACKER' | 'FILES' | 'SUMMARY'
+      files: [],
+      bureauSummaries: {}, // { formKey: { bureauName: { updatedAt, reportPeriod, data } } }
+      demoRevisions: [],
+
+      // สถานะหน้า 2 (คัดแยกไฟล์)
+      fileQuickFilter: 'ALL',
+      selectedFileId: null,
+      selectedBureauDraft: '',
+      detectedExcelHint: null, // { iso, matchedRoundId, matchedRoundName }
+      previewExcelCache: null, // { sheetNames, sheetsData, activeSheet }
+
+      // สถานะหน้า 3 (สรุป 10 บช.)
+      summaryFormKey: 'FORM_2',
+      summaryDraft: {} // { bureauName: { ...fields } }
+    };
+
+    function sumKeys(obj, keys) {
+      return keys.reduce((acc, k) => acc + (Number(obj && obj[k] ? obj[k] : 0) || 0), 0);
+    }
+
+    // ========================================================================
+    // 2. ข้อมูลจำลองสำหรับโหมด Preview (แสดงเฉพาะเมื่อเปิดนอก Apps Script)
+    // ========================================================================
+    function initDemoData() {
+      STATE.rounds = [
+        { roundId: 'ROUND-20261210', roundName: 'รอบวันที่ 10 ธ.ค. 69', targetDate: '2026-12-10', toleranceDays: 3, status: 'AUTO', note: 'รอบวันพฤหัสบดี (±3 วัน)' },
+        { roundId: 'ROUND-20261203', roundName: 'รอบวันที่ 3 ธ.ค. 69', targetDate: '2026-12-03', toleranceDays: 3, status: 'AUTO', note: 'รอบวันพฤหัสบดี (±3 วัน)' }
+      ];
+      STATE.selectedRoundId = 'ROUND-20261210';
+
+      STATE.files = [
+        {
+          recordId: 'DOC-2612111120-01', timestamp: '11/12/2026 11:20:05', groupName: 'กลุ่มส่งรายงาน ชมส. ระดับ บช.',
+          senderName: 'พ.ต.ท.ธนพล (ฝอ.บช.น.)', fileName: '2. รายงานความต้องการ ปชช. 12 ข้อ_บช.น._10 ธ.ค. 69.xlsx',
+          category: '02_ความต้องการปชช_12ข้อ', fileType: 'XLSX', fileSizeKB: '54.2', fileId: 'DEMO_F2_BCHN',
+          fileUrl: 'https://drive.google.com', status: 'ตรวจรับแล้ว', bureauName: 'บช.น.', topicKey: 'FORM_2',
+          roundId: 'ROUND-20261210', fileDate: '2026-12-10', note: 'จับคู่อัตโนมัติจากชื่อไฟล์'
+        },
+        {
+          recordId: 'DOC-2612111045-02', timestamp: '11/12/2026 10:45:12', groupName: 'กลุ่มส่งรายงาน ชมส. ระดับ บช.',
+          senderName: 'พ.ต.ต.สมชาย (ฝอ.ภ.1)', fileName: '2. ความต้องการ ปชช 12 ข้อ ภ.1_091269.xlsx',
+          category: '02_ความต้องการปชช_12ข้อ', fileType: 'XLSX', fileSizeKB: '49.8', fileId: 'DEMO_F2_R1',
+          fileUrl: 'https://drive.google.com', status: 'รอตรวจสอบ', bureauName: 'ภ.1', topicKey: 'FORM_2',
+          roundId: 'ROUND-20261210', fileDate: '2026-12-09', note: ''
+        },
+        {
+          recordId: 'DOC-2612110950-03', timestamp: '11/12/2026 09:50:30', groupName: 'กลุ่มส่งรายงาน ชมส. ระดับ บช.',
+          senderName: 'ร.ต.อ.วิชัย (ฝอ.ภ.2)', fileName: 'รายงานประจำสัปดาห์_ส่งใหม่.xlsx',
+          category: '99_รอคัดแยก', fileType: 'XLSX', fileSizeKB: '41.0', fileId: 'DEMO_UNSORTED',
+          fileUrl: 'https://drive.google.com', status: 'รอตรวจสอบ', bureauName: '', topicKey: '',
+          roundId: '', fileDate: '', note: ''
+        },
+        {
+          recordId: 'DOC-2612101615-04', timestamp: '10/12/2026 16:15:00', groupName: 'กลุ่มส่งรายงาน ชมส. ระดับ บช.',
+          senderName: 'ร.ต.ท.เกียรติศักดิ์ (ฝอ.ภ.4)', fileName: '4. จำนวนคนคลุ้มคลั่ง_ภ.4_11-12-69.xlsx',
+          category: '04_บุคคลคลุ้มคลั่ง', fileType: 'XLSX', fileSizeKB: '38.5', fileId: 'DEMO_F4_R4',
+          fileUrl: 'https://drive.google.com', status: 'ตรวจรับแล้ว', bureauName: 'ภ.4', topicKey: 'FORM_4',
+          roundId: 'ROUND-20261210', fileDate: '2026-12-11', note: ''
+        },
+        {
+          recordId: 'DOC-2612041500-05', timestamp: '04/12/2026 15:00:44', groupName: 'กลุ่มส่งรายงาน ชมส. ระดับ บช.',
+          senderName: 'พ.ต.ต.สุพจน์ (ฝอ.ภ.5)', fileName: '2. ความต้องการ ปชช 12 ข้อ_ภ.5_3 ธ.ค. 69.xlsx',
+          category: '02_ความต้องการปชช_12ข้อ', fileType: 'XLSX', fileSizeKB: '42.1', fileId: 'DEMO_F5_R5',
+          fileUrl: 'https://drive.google.com', status: 'ตรวจรับแล้ว', bureauName: 'ภ.5', topicKey: 'FORM_2',
+          roundId: 'ROUND-20261203', fileDate: '2026-12-03', note: ''
+        },
+        {
+          recordId: 'DOC-2612031420-06', timestamp: '03/12/2026 14:20:10', groupName: 'กลุ่มส่งรายงาน ชมส. ระดับ บช.',
+          senderName: 'พ.ต.ท.ธนพล (ฝอ.บช.น.)', fileName: '1.1 สรุปตำรวจเกษียณจิตอาสา_บช.น._021269.xlsx',
+          category: '01_ตำรวจเกษียณจิตอาสา', fileType: 'XLSX', fileSizeKB: '33.7', fileId: 'DEMO_F1_BCHN',
+          fileUrl: 'https://drive.google.com', status: 'ตรวจรับแล้ว', bureauName: 'บช.น.', topicKey: 'FORM_1_1',
+          roundId: 'ROUND-20261203', fileDate: '2026-12-02', note: ''
+        },
+        {
+          recordId: 'DOC-2612081110-07', timestamp: '08/12/2026 11:10:00', groupName: 'กลุ่มส่งรายงาน ชมส. ระดับ บช.',
+          senderName: 'ร.ต.อ.สมปอง (ฝอ.ภ.7)', fileName: '3. ความต้องการ ปชช. 4 ข้อเร่งด่วน_ภ.7_8 ธ.ค. 69.xlsx',
+          category: '03_ความต้องการปชช_4ข้อ', fileType: 'XLSX', fileSizeKB: '36.0', fileId: 'DEMO_F3_R7',
+          fileUrl: 'https://drive.google.com', status: 'รอตรวจสอบ', bureauName: 'ภ.7', topicKey: 'FORM_3',
+          roundId: 'ROUND-20261210', fileDate: '2026-12-08', note: ''
+        },
+        {
+          recordId: 'DOC-2612101005-08', timestamp: '10/12/2026 10:05:00', groupName: 'กลุ่มส่งรายงาน ชมส. ระดับ บช.',
+          senderName: 'พ.ต.ท.ธนพล (ฝอ.บช.น.)', fileName: '1.2 บัญชีรายชื่อตำรวจเกษียณจิตอาสา_บช.น._10 ธ.ค. 69.xlsx',
+          category: '01_ตำรวจเกษียณจิตอาสา', fileType: 'XLSX', fileSizeKB: '45.2', fileId: 'DEMO_F12_BCHN',
+          fileUrl: 'https://drive.google.com/file/d/DEMO_F12_BCHN/view', status: 'ตรวจรับแล้ว', bureauName: 'บช.น.', topicKey: 'FORM_1_2',
+          roundId: 'ROUND-20261210', fileDate: '2026-12-10', note: ''
+        },
+        {
+          recordId: 'DOC-2612101420-09', timestamp: '10/12/2026 14:20:00', groupName: 'กลุ่มส่งรายงาน ชมส. ระดับ บช.',
+          senderName: 'พ.ต.ต.สมชาย (ฝอ.ภ.1)', fileName: '7. ฟอร์มสำรวจบุคคลคลุ้มคลั่ง_ภ.1_10 ธ.ค. 69.xlsx',
+          category: '04_บุคคลคลุ้มคลั่ง', fileType: 'XLSX', fileSizeKB: '62.4', fileId: 'DEMO_F7_R1',
+          fileUrl: 'https://drive.google.com/file/d/DEMO_F7_R1/view', status: 'ตรวจรับแล้ว', bureauName: 'ภ.1', topicKey: 'FORM_7',
+          roundId: 'ROUND-20261210', fileDate: '2026-12-10', note: ''
+        },
+        {
+          recordId: 'DOC-2612091530-10', timestamp: '09/12/2026 15:30:00', groupName: 'กลุ่มส่งรายงาน ชมส. ระดับ บช.',
+          senderName: 'พ.ต.ท.ธนพล (ฝอ.บช.น.)', fileName: 'คำสั่งแต่งตั้งคณะทำงาน_MOU_อปท._บช.น._091269.pdf',
+          category: '06_รายงานอื่นๆ_และคำสั่ง', fileType: 'PDF', fileSizeKB: '842.0', fileId: 'DEMO_OTHER_BCHN',
+          fileUrl: 'https://drive.google.com/file/d/DEMO_OTHER_BCHN/view', status: 'ตรวจรับแล้ว', bureauName: 'บช.น.', topicKey: 'OTHER',
+          roundId: 'ROUND-20261210', fileDate: '2026-12-09', note: 'คำสั่ง บช.น. ที่ 412/2569'
+        }
+      ];
+
+      STATE.bureauSummaries = {
+        FORM_1_2: {
+          'บช.น.': {
+            updatedAt: '10/12/2026 10:15:00', reportPeriod: 'รอบวันที่ 10 ธ.ค. 69',
+            data: { totalNames: 48, withPhone: 48, joinedVol: 42, fileLink: 'https://drive.google.com/file/d/DEMO_F12_BCHN/view', note: 'ครบทั้ง บก.น.1-9' }
+          }
+        },
+        FORM_2: {
+          'บช.น.': {
+            updatedAt: '11/12/2026 11:25:00', reportPeriod: 'รอบวันที่ 10 ธ.ค. 69',
+            data: { c1: 42, c2: 38, c3: 15, c4: 29, c5: 55, c6: 31, c7: 12, c8: 6, c9: 9, c10: 14, c11: 48, c12: 11, resolved: 265 }
+          },
+          'ภ.1': {
+            updatedAt: '11/12/2026 10:55:00', reportPeriod: 'รอบวันที่ 10 ธ.ค. 69',
+            data: { c1: 28, c2: 44, c3: 18, c4: 21, c5: 33, c6: 22, c7: 14, c8: 8, c9: 11, c10: 7, c11: 29, c12: 9, resolved: 198 }
+          },
+          'ภ.5': {
+            updatedAt: '04/12/2026 15:10:00', reportPeriod: 'รอบวันที่ 3 ธ.ค. 69',
+            data: { c1: 19, c2: 35, c3: 12, c4: 24, c5: 17, c6: 14, c7: 26, c8: 10, c9: 13, c10: 21, c11: 19, c12: 7, resolved: 180 }
+          }
+        },
+        FORM_4: {
+          'ภ.4': {
+            updatedAt: '10/12/2026 16:30:00', reportPeriod: 'รอบวันที่ 10 ธ.ค. 69',
+            data: { green: 120, yellow: 64, orange: 28, red: 9, treated: 195 }
+          }
+        },
+        FORM_7: {
+          'ภ.1': {
+            updatedAt: '10/12/2026 14:40:00', reportPeriod: 'รอบวันที่ 10 ธ.ค. 69',
+            data: { totalSurveyed: 85, causeDrug: 52, causePsych: 33, riskHigh: 14, treated: 70, fileLink: 'https://drive.google.com/file/d/DEMO_F7_R1/view' }
+          }
+        },
+        OTHER: {
+          'บช.น.': {
+            updatedAt: '09/12/2026 15:40:00', reportPeriod: 'รอบวันที่ 10 ธ.ค. 69',
+            data: {
+              docTitle: 'คำสั่งแต่งตั้งคณะทำงานฯ และบันทึกข้อตกลง MOU อปท.',
+              docType: 'คำสั่ง / MOU',
+              fileLink: 'https://drive.google.com/file/d/DEMO_OTHER_BCHN/view',
+              note: 'คำสั่ง บช.น. ที่ 412/2569 ลง 9 ธ.ค. 69'
+            }
+          }
+        }
+      };
+
+      STATE.demoRevisions = [
+        {
+          updatedAt: '11/12/2026 11:25:00', formKey: 'FORM_2', bureauName: 'บช.น.', refDocId: 'DOC-2612111120-01',
+          actionType: 'อัปเดตทับยอดเดิม', oldSummary: 'รวม 290 เรื่อง / แก้ไข 240', newSummary: 'รวม 310 เรื่อง / แก้ไข 265'
+        }
+      ];
+    }
+
+    function buildDemoExcelPreview(fileId) {
+      if (fileId === 'DEMO_UNSORTED') {
+        return {
+          sheetNames: ['สรุป_ภ.2'],
+          sheetsData: {
+            'สรุป_ภ.2': [
+              ['แบบรายงานความต้องการของประชาชน (12 ข้อ) ประจำวันที่ 10 ธ.ค. 69'],
+              ['หน่วยรายงาน: ตำรวจภูธรภาค 2 (ภ.2)'],
+              ['ลำดับ', 'ภ.จว.', '1.ระเบียบฯ', '2.ยาเสพติด', '3.เศรษฐกิจ', '5.จราจร', 'รวมเรื่อง', 'แก้ไขแล้ว'],
+              [1, 'ภ.จว.ชลบุรี', 14, 22, 8, 19, 63, 52],
+              [2, 'ภ.จว.ระยอง', 10, 18, 6, 12, 46, 40],
+              [3, 'ภ.จว.ฉะเชิงเทรา', 8, 11, 5, 9, 33, 29],
+              ['', 'รวมทั้ง ภ.2', 32, 51, 19, 40, 142, 121]
+            ]
+          }
+        };
+      }
+      return {
+        sheetNames: ['สรุปภาพรวม', 'รายละเอียด'],
+        sheetsData: {
+          'สรุปภาพรวม': [
+            ['ตารางสรุปรายงาน ชมส. ประจำปีงบประมาณ พ.ศ. 2570'],
+            ['ลำดับ', 'หน่วย', '1.ระเบียบฯ', '2.ยาเสพติด', '5.จราจร', '11.ออนไลน์', 'รวมเรื่อง', 'แก้ไขแล้ว'],
+            [1, 'หน่วยที่ 1', 15, 12, 18, 16, 61, 54],
+            [2, 'หน่วยที่ 2', 12, 14, 20, 15, 61, 50],
+            [3, 'หน่วยที่ 3', 15, 12, 17, 17, 61, 55],
+            ['', 'รวมทั้ง บช.', 42, 38, 55, 48, 183, 159]
+          ],
+          'รายละเอียด': [
+            ['หมายเหตุ', 'ข้อมูลตัวอย่างสำหรับทดสอบการสลับชีต Excel ในโหมด Preview'],
+            ['การตรวจสอบ', 'ยอดรวมตรงกับตารางสรุปด้านหน้าเรียบร้อยแล้ว']
+          ]
+        }
+      };
+    }
+
+    // ========================================================================
+    // 3. การเริ่มต้นระบบและการโหลดข้อมูล
+    // ========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      if (!IS_GAS) {
+        document.getElementById('demoModeBadge').classList.remove('hidden');
+      }
+      loadAppData(false);
+    });
+
+    function switchTab(tabName) {
+      STATE.activeTab = tabName;
+      refreshAllViews();
+    }
+
+    function renderActiveTabUI() {
+      ['TRACKER', 'FILES', 'SUMMARY'].forEach(t => {
+        const sec = document.getElementById('view-' + t);
+        const btn = document.getElementById('tabBtn-' + t);
+        const active = (STATE.activeTab === t);
+        sec.classList.toggle('hidden', !active);
+        if (active) {
+          btn.className = 'nav-tab-btn px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5 bg-white text-navy-900 shadow-sm';
+        } else {
+          btn.className = 'nav-tab-btn px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5 text-blue-100 hover:bg-white/10';
+        }
+      });
+    }
+
+    function populateFilterSelects() {
+      // Dropdown เช็กใครยังไม่ส่ง
+      const prevMissing = document.getElementById('missingTopicSelect').value || 'FORM_2';
+      document.getElementById('missingTopicSelect').innerHTML = STATE.topics
+        .map(t => `<option value="${t.key}">${escapeHtml(t.label)}</option>`).join('');
+      document.getElementById('missingTopicSelect').value = prevMissing;
+
+      // Dropdown วงรอบหน้า 1 และหน้า 2
+      populateRoundSelects();
+
+      // Dropdown หน้าคัดแยกไฟล์
+      const prevB = document.getElementById('fileFilterBureau').value || 'ALL';
+      document.getElementById('fileFilterBureau').innerHTML =
+        `<option value="ALL">ทุก บช. (10 บช.)</option>` +
+        `<option value="__NONE__">⚠️ ยังไม่ระบุ บช.</option>` +
+        STATE.bureaus.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('');
+      document.getElementById('fileFilterBureau').value = prevB;
+
+      const prevT = document.getElementById('fileFilterTopic').value || 'ALL';
+      document.getElementById('fileFilterTopic').innerHTML =
+        `<option value="ALL">ทุกเรื่องรายงาน</option>` +
+        `<option value="__NONE__">⚠️ ยังไม่ระบุเรื่อง</option>` +
+        STATE.topics.map(t => `<option value="${t.key}">${escapeHtml(t.label)}</option>`).join('');
+      document.getElementById('fileFilterTopic').value = prevT;
+
+      document.getElementById('sorterTopicSelect').innerHTML =
+        `<option value="">-- ยังไม่ระบุเรื่อง --</option>` +
+        STATE.topics.map(t => `<option value="${t.key}">${escapeHtml(t.label)}</option>`).join('');
+    }
+
+    function populateRoundSelects() {
+      const pendingCount = STATE.files.filter(f => !f.roundId && f.status !== 'ไม่เกี่ยวข้อง').length;
+      const roundOpts = STATE.rounds.map(r => {
+        const rangeTxt = r.targetDate ? ` (±${r.toleranceDays} วัน)` : '';
+        return `<option value="${escapeHtml(r.roundId)}">📅 ${escapeHtml(r.roundName)}${rangeTxt}</option>`;
+      }).join('');
+
+      // หน้า 1: ตัวเลือกวงรอบ
+      const tSel = document.getElementById('trackerRoundSelect');
+      tSel.innerHTML =
+        roundOpts +
+        `<option value="PENDING">⏳ ไฟล์รอระบุวันที่/วงรอบ (${pendingCount})</option>` +
+        `<option value="ALL">📁 ดูรวมทุกวงรอบ (ทั้งหมด)</option>`;
+      if (STATE.selectedRoundId && Array.from(tSel.options).some(o => o.value === STATE.selectedRoundId)) {
+        tSel.value = STATE.selectedRoundId;
+      } else if (STATE.rounds.length > 0) {
+        STATE.selectedRoundId = STATE.rounds[0].roundId;
+        tSel.value = STATE.selectedRoundId;
+      } else {
+        STATE.selectedRoundId = 'ALL';
+        tSel.value = 'ALL';
+      }
+
+      // หน้า 2: ตัวกรองวงรอบ
+      const fSel = document.getElementById('fileFilterRound');
+      const prevF = fSel.value || 'ALL';
+      fSel.innerHTML =
+        `<option value="ALL">ทุกวงรอบ (ทั้งหมด)</option>` +
+        `<option value="__NONE__">⏳ รอระบุวันที่/วงรอบ (${pendingCount})</option>` +
+        roundOpts;
+      if (Array.from(fSel.options).some(o => o.value === prevF)) fSel.value = prevF;
+
+      // หน้า 2: ตัวเลือกวงรอบในแผงคัดแยกไฟล์
+      document.getElementById('sorterRoundSelect').innerHTML =
+        `<option value="">⏳ รอระบุวันที่/วงรอบ (เก็บไว้เลือกภายหลัง)</option>` +
+        roundOpts;
+    }
+
+    function loadAppData(showNotif) {
+      const icon = document.getElementById('refreshIcon');
+      if (icon) icon.classList.add('animate-spin');
+
+      if (IS_GAS) {
+        google.script.run
+          .withSuccessHandler(res => {
+            if (icon) icon.classList.remove('animate-spin');
+            if (!res || !res.success) {
+              showToast('โหลดข้อมูลไม่สำเร็จ: ' + (res?.message || ''), 'error');
+              return;
+            }
+            STATE.orgName = res.orgName || STATE.orgName;
+            if (res.bureaus && res.bureaus.length) STATE.bureaus = res.bureaus;
+            if (res.topics && res.topics.length) {
+              STATE.topics = res.topics.map(t => {
+                const def = DEFAULT_TOPICS.find(d => d.key === t.key);
+                return Object.assign({}, t, { short: def ? def.short : t.label });
+              });
+            }
+            STATE.rounds = res.rounds || [];
+            STATE.defaultToleranceDays = res.defaultToleranceDays || 3;
+            if (!STATE.selectedRoundId || STATE.selectedRoundId === 'ALL') {
+              STATE.selectedRoundId = res.defaultRoundId || (STATE.rounds[0] ? STATE.rounds[0].roundId : 'ALL');
+            }
+            STATE.files = res.files || [];
+            STATE.bureauSummaries = res.bureauSummaries || {};
+            if (res.spreadsheetUrl) {
+              const btn = document.getElementById('openSheetBtn');
+              btn.href = res.spreadsheetUrl;
+              btn.classList.remove('hidden');
+              btn.classList.add('inline-flex');
+            }
+            populateFilterSelects();
+            refreshAllViews();
+            if (showNotif) showToast('อัปเดตข้อมูลล่าสุดจาก Google Sheets แล้ว', 'success');
+          })
+          .withFailureHandler(err => {
+            if (icon) icon.classList.remove('animate-spin');
+            showToast('เชื่อมต่อไม่สำเร็จ: ' + err.message, 'error');
+          })
+          .getAppData();
+      } else {
+        setTimeout(() => {
+          if (icon) icon.classList.remove('animate-spin');
+          if (!STATE.files.length) initDemoData();
+          populateFilterSelects();
+          refreshAllViews();
+          if (showNotif) showToast('รีเฟรชข้อมูลเรียบร้อย (โหมดทดสอบ)', 'info');
+        }, 150);
+      }
+    }
+
+    function refreshAllViews() {
+      populateRoundSelects();
+      updateNavBadges();
+      renderActiveTabUI();
+      if (STATE.activeTab === 'TRACKER') {
+        renderTrackerView();
+      } else if (STATE.activeTab === 'FILES') {
+        renderQuickFilterPills();
+        renderFilesList();
+      } else if (STATE.activeTab === 'SUMMARY') {
+        initSummaryDraft();
+        renderSummaryView();
+      }
+    }
+
+    function updateNavBadges() {
+      const pendingRoundCount = STATE.files.filter(f => !f.roundId && f.status !== 'ไม่เกี่ยวข้อง').length;
+      const needAttention = STATE.files.filter(f => f.status !== 'ไม่เกี่ยวข้อง' && (!f.roundId || !f.bureauName || !f.topicKey)).length;
+      const badge = document.getElementById('navUnsortedBadge');
+      badge.textContent = needAttention;
+      badge.classList.toggle('hidden', needAttention === 0);
+
+      const qfSpan = document.getElementById('qfPendingRoundCount');
+      if (qfSpan) qfSpan.textContent = pendingRoundCount > 0 ? `(${pendingRoundCount})` : '';
+    }
+
+    // ========================================================================
+    // 4. หน้า 1: ติดตามการส่งงาน (10 บช. x ทุกเรื่อง + ใครยังไม่ส่ง)
+    // ========================================================================
+    function onTrackerRoundChange() {
+      STATE.selectedRoundId = document.getElementById('trackerRoundSelect').value;
+      renderTrackerView();
+    }
+
+    function getTrackerFilteredFiles() {
+      const rid = STATE.selectedRoundId || 'ALL';
+      const activeFiles = STATE.files.filter(f => f.status !== 'ไม่เกี่ยวข้อง');
+      if (rid === 'ALL') return activeFiles;
+      if (rid === 'PENDING') return activeFiles.filter(f => !f.roundId);
+      return activeFiles.filter(f => f.roundId === rid);
+    }
+
+    function renderTrackerView() {
+      const files = getTrackerFilteredFiles();
+      const pendingRound = STATE.files.filter(f => f.status !== 'ไม่เกี่ยวข้อง' && !f.roundId);
+      const unsortedMeta = STATE.files.filter(f => f.status !== 'ไม่เกี่ยวข้อง' && (!f.bureauName || !f.topicKey));
+      const totalNeedAction = STATE.files.filter(f => f.status !== 'ไม่เกี่ยวข้อง' && (!f.roundId || !f.bureauName || !f.topicKey)).length;
+
+      const curRound = STATE.rounds.find(r => r.roundId === STATE.selectedRoundId);
+      const infoBar = document.getElementById('trackerRoundInfoBar');
+      const infoText = document.getElementById('trackerRoundInfoText');
+      const pendingBtn = document.getElementById('trackerPendingDateLink');
+
+      if (curRound) {
+        const rangeStr = formatRoundRangeThai(curRound.targetDate, curRound.toleranceDays);
+        document.getElementById('kpiFilesLabel').textContent = `ไฟล์ใน ${curRound.roundName}`;
+        document.getElementById('matrixRoundBadge').textContent = `📅 ${curRound.roundName} (±${curRound.toleranceDays} วัน)`;
+        infoBar.classList.remove('hidden');
+        infoText.innerHTML = `📅 <b>${escapeHtml(curRound.roundName)}</b> &bull; ระบบรับไฟล์อัตโนมัติช่วงวันที่ <b>${escapeHtml(rangeStr)}</b> (±${curRound.toleranceDays} วัน)`;
+      } else if (STATE.selectedRoundId === 'PENDING') {
+        document.getElementById('kpiFilesLabel').textContent = 'ไฟล์รอระบุวันที่/วงรอบ';
+        document.getElementById('matrixRoundBadge').textContent = '⏳ ไฟล์รอระบุวันที่/วงรอบ';
+        infoBar.classList.remove('hidden');
+        infoText.innerHTML = `⏳ กำลังแสดงเฉพาะไฟล์ที่ <b>ยังระบุวันที่/วงรอบไม่ได้</b> (ไปที่หน้าคัดแยกเพื่อกดเลือกวงรอบภายหลัง)`;
+      } else {
+        document.getElementById('kpiFilesLabel').textContent = 'ไฟล์รับเข้าจาก LINE (ทุกวงรอบ)';
+        document.getElementById('matrixRoundBadge').textContent = '📁 รวมทุกวงรอบ';
+        infoBar.classList.toggle('hidden', pendingRound.length === 0);
+        infoText.innerHTML = `📁 แสดงรวมทุกวงรอบ (${STATE.rounds.length} วงรอบ)`;
+      }
+
+      if (pendingRound.length > 0) {
+        pendingBtn.classList.remove('hidden');
+        pendingBtn.textContent = `⏳ มีไฟล์รอระบุวันที่/วงรอบ ${pendingRound.length} ไฟล์ →`;
+      } else {
+        pendingBtn.classList.add('hidden');
+      }
+
+      document.getElementById('kpiTotalFiles').textContent = files.length;
+      document.getElementById('kpiUnsorted').textContent = totalNeedAction;
+      document.getElementById('kpiPendingSubText').textContent =
+        `รอระบุวันที่ ${pendingRound.length} • ยังไม่ระบุ บช./เรื่อง ${unsortedMeta.length}`;
+
+      renderMissingPanel();
+      renderTrackerMatrix(files);
+    }
+
+    function renderMissingPanel() {
+      const topicKey = document.getElementById('missingTopicSelect').value || 'FORM_2';
+      const topicObj = STATE.topics.find(t => t.key === topicKey);
+      const files = getTrackerFilteredFiles().filter(f => f.topicKey === topicKey);
+
+      const sentSet = new Set(files.map(f => f.bureauName).filter(Boolean));
+      const submitted = STATE.bureaus.filter(b => sentSet.has(b));
+      const missing = STATE.bureaus.filter(b => !sentSet.has(b));
+
+      document.getElementById('kpiTopicSubLabel').textContent = `ส่งแล้ว (${topicObj ? topicObj.short : topicKey})`;
+      document.getElementById('kpiTopicSubmitted').textContent = `${submitted.length} / ${STATE.bureaus.length} บช.`;
+      document.getElementById('kpiTopicPendLabel').textContent = `ยังไม่ส่ง (${topicObj ? topicObj.short : topicKey})`;
+      document.getElementById('kpiTopicPending').textContent = `${missing.length} บช.`;
+
+      document.getElementById('missingSentCount').textContent = submitted.length;
+      document.getElementById('missingPendCount').textContent = missing.length;
+
+      document.getElementById('missingSentChips').innerHTML = submitted.length
+        ? submitted.map(b => `
+            <button type="button" onclick="openFilteredFiles('${escapeJs(b)}','${escapeJs(topicKey)}')"
+              class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition">
+              ✓ ${escapeHtml(b)}
+            </button>`).join('')
+        : '<span class="text-xs text-slate-400">ยังไม่มี บช. ส่งไฟล์ในเรื่องนี้</span>';
+
+      document.getElementById('missingPendChips').innerHTML = missing.length
+        ? missing.map(b => `
+            <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-white text-rose-700 border border-rose-300">
+              ${escapeHtml(b)}
+            </span>`).join('')
+        : '<span class="text-xs font-bold text-emerald-700">🎉 ส่งครบทั้ง 10 บช. แล้ว!</span>';
+    }
+
+    function renderTrackerMatrix(files) {
+      const cellMap = {};
+      files.forEach(f => {
+        if (!f.bureauName || !f.topicKey) return;
+        const k = f.bureauName + '||' + f.topicKey;
+        if (!cellMap[k]) cellMap[k] = [];
+        cellMap[k].push(f);
+      });
+
+      const headHtml = `
+        <tr class="bg-slate-100 text-slate-700 border-b border-slate-300">
+          <th class="px-3 py-2.5 text-center font-bold w-12">ลำดับ</th>
+          <th class="px-3 py-2.5 text-left font-bold min-w-[110px]">กองบัญชาการ</th>
+          <th class="px-3 py-2.5 text-center font-bold min-w-[90px]">ส่งแล้ว (เรื่อง)</th>
+          ${STATE.topics.map(t => `<th class="px-2 py-2.5 text-center font-bold min-w-[92px]">${escapeHtml(t.short)}</th>`).join('')}
+        </tr>
+      `;
+      document.getElementById('trackerMatrixHead').innerHTML = headHtml;
+
+      const topicCounts = STATE.topics.map(() => 0);
+
+      const bodyHtml = STATE.bureaus.map((bName, idx) => {
+        let bureauSentTopics = 0;
+        const cells = STATE.topics.map((t, tIdx) => {
+          const list = cellMap[bName + '||' + t.key] || [];
+          if (list.length > 0) {
+            bureauSentTopics++;
+            topicCounts[tIdx]++;
+            const allApproved = list.every(x => x.status === 'ตรวจรับแล้ว' || x.status === 'บันทึกแล้ว');
+            const hasFix = list.some(x => x.status === 'ส่งแก้ไข' || x.status === 'ข้อมูลไม่ครบ/ส่งแก้ไข');
+            const btnStyle = hasFix
+              ? 'bg-rose-100 hover:bg-rose-200 text-rose-800 border-rose-300'
+              : (allApproved ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border-emerald-300' : 'bg-blue-100 hover:bg-blue-200 text-navy-800 border-blue-300');
+            const icon = hasFix ? '⚠️' : (allApproved ? '✓' : '📄');
+            return `
+              <td class="px-1.5 py-2 text-center border-l border-slate-100">
+                <button type="button" onclick="openFilteredFiles('${escapeJs(bName)}','${escapeJs(t.key)}')"
+                  class="w-full px-2 py-1 rounded-lg text-[11px] font-bold border transition ${btnStyle}">
+                  ${icon} ${list.length} ไฟล์
+                </button>
+              </td>
+            `;
+          }
+          return `<td class="px-1.5 py-2 text-center text-slate-300 border-l border-slate-100">—</td>`;
+        }).join('');
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="px-3 py-2.5 text-center font-semibold text-slate-500">${idx + 1}</td>
+            <td class="px-3 py-2.5 font-bold text-navy-900">
+              <button type="button" onclick="openFilteredFiles('${escapeJs(bName)}','ALL')" class="hover:underline text-left">
+                ${escapeHtml(bName)}
+              </button>
+            </td>
+            <td class="px-3 py-2.5 text-center">
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${bureauSentTopics > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-400'}">
+                ${bureauSentTopics} / ${STATE.topics.length}
+              </span>
+            </td>
+            ${cells}
+          </tr>
+        `;
+      }).join('');
+      document.getElementById('trackerMatrixBody').innerHTML = bodyHtml;
+
+      const footHtml = `
+        <tr class="bg-navy-50 text-navy-900 font-bold border-t-2 border-navy-600/30">
+          <td colspan="3" class="px-3 py-2.5 text-right">รวมจำนวน บช. ที่ส่งไฟล์แล้ว (จาก ${STATE.bureaus.length} บช.)</td>
+          ${topicCounts.map(cnt => `
+            <td class="px-2 py-2.5 text-center border-l border-navy-200/50">
+              <span class="${cnt === STATE.bureaus.length ? 'text-emerald-700' : (cnt > 0 ? 'text-navy-900' : 'text-slate-400')}">
+                ${cnt}/${STATE.bureaus.length}
+              </span>
+            </td>`).join('')}
+        </tr>
+      `;
+      document.getElementById('trackerMatrixFoot').innerHTML = footHtml;
+    }
+
+    function openPendingRoundFiles() {
+      const hasPendingRound = STATE.files.some(f => f.status !== 'ไม่เกี่ยวข้อง' && !f.roundId);
+      STATE.fileQuickFilter = hasPendingRound ? 'PENDING_ROUND' : 'UNSORTED';
+      document.getElementById('fileFilterRound').value = 'ALL';
+      document.getElementById('fileFilterBureau').value = 'ALL';
+      document.getElementById('fileFilterTopic').value = 'ALL';
+      document.getElementById('fileSearchInput').value = '';
+      switchTab('FILES');
+      const matched = getFilteredFilesList();
+      if (matched.length > 0) selectFileForSort(matched[0].recordId);
+    }
+
+    function openFilteredFiles(bureauName, topicKey) {
+      STATE.fileQuickFilter = 'ALL';
+      const curR = STATE.selectedRoundId;
+      document.getElementById('fileFilterRound').value = (curR === 'PENDING') ? '__NONE__' : (curR || 'ALL');
+      document.getElementById('fileFilterBureau').value = bureauName || 'ALL';
+      document.getElementById('fileFilterTopic').value = topicKey || 'ALL';
+      document.getElementById('fileSearchInput').value = '';
+      STATE.activeTab = 'FILES';
+      refreshAllViews();
+
+      const matched = getFilteredFilesList();
+      if (matched.length > 0) {
+        selectFileForSort(matched[0].recordId);
+      }
+    }
+
+    function copyMissingListForLine() {
+      const topicKey = document.getElementById('missingTopicSelect').value || 'FORM_2';
+      const topicObj = STATE.topics.find(t => t.key === topicKey);
+      const curRound = STATE.rounds.find(r => r.roundId === STATE.selectedRoundId);
+      const files = getTrackerFilteredFiles().filter(f => f.topicKey === topicKey);
+      const sentSet = new Set(files.map(f => f.bureauName).filter(Boolean));
+      const missing = STATE.bureaus.filter(b => !sentSet.has(b));
+      const submitted = STATE.bureaus.filter(b => sentSet.has(b));
+
+      const todayStr = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
+      const roundHeader = curRound ? curRound.roundName : todayStr;
+      let msg = `📢 แจ้งติดตามการส่งรายงาน ชมส. (${roundHeader})\n`;
+      msg += `เรื่อง: ${topicObj ? topicObj.label : topicKey}\n`;
+      msg += `━━━━━━━━━━━━━━━━━━\n`;
+      msg += `✅ ส่งแล้ว (${submitted.length}/${STATE.bureaus.length} บช.): ${submitted.length ? submitted.join(', ') : '-'}\n`;
+      if (missing.length > 0) {
+        msg += `⏳ ยังไม่ส่ง (${missing.length} บช.):\n`;
+        missing.forEach((b, i) => { msg += `${i + 1}. ${b}\n`; });
+        msg += `\nรบกวน บช. ที่ยังไม่ส่ง ดำเนินการส่งไฟล์เข้ากลุ่มนี้ (ระบุวันที่ในชื่อไฟล์ด้วย) ขอบคุณครับ 🙏`;
+      } else {
+        msg += `🎉 ส่งครบทั้ง 10 บช. เรียบร้อยแล้ว ขอบคุณทุกหน่วยครับ 🙏`;
+      }
+
+      const ta = document.createElement('textarea');
+      ta.value = msg;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('คัดลอกข้อความติดตามงานเรียบร้อยแล้ว! กดวาง (Ctrl+V) ในกลุ่ม LINE ได้เลย', 'success');
+      } catch (e) {
+        showToast('ไม่สามารถคัดลอกข้อความได้', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // ========================================================================
+    // 5. หน้า 2: คัดแยกไฟล์ (ระบุ วงรอบ / วันที่ / บช. / เรื่อง) + พรีวิวทันที
+    // ========================================================================
+    function setFileQuickFilter(mode) {
+      STATE.fileQuickFilter = mode;
+      renderQuickFilterPills();
+      renderFilesList();
+    }
+
+    function resetFileFilters() {
+      STATE.fileQuickFilter = 'ALL';
+      document.getElementById('fileSearchInput').value = '';
+      document.getElementById('fileFilterRound').value = 'ALL';
+      document.getElementById('fileFilterBureau').value = 'ALL';
+      document.getElementById('fileFilterTopic').value = 'ALL';
+      renderQuickFilterPills();
+      renderFilesList();
+    }
+
+    function renderQuickFilterPills() {
+      document.querySelectorAll('.qf-btn').forEach(btn => {
+        const qf = btn.getAttribute('data-qf');
+        const active = (STATE.fileQuickFilter === qf);
+        if (active) {
+          btn.className = 'qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-navy-700 text-white border-navy-700 shadow-xs';
+        } else {
+          btn.className = 'qf-btn px-3 py-1.5 rounded-xl text-xs font-bold border transition bg-white hover:bg-slate-50 text-slate-600 border-slate-300';
+        }
+      });
+    }
+
+    function getFilteredFilesList() {
+      const q = (document.getElementById('fileSearchInput').value || '').toLowerCase().trim();
+      const rFilter = document.getElementById('fileFilterRound').value;
+      const bFilter = document.getElementById('fileFilterBureau').value;
+      const tFilter = document.getElementById('fileFilterTopic').value;
+
+      return STATE.files.filter(f => {
+        if (STATE.fileQuickFilter === 'PENDING_ROUND') {
+          if (f.roundId || f.status === 'ไม่เกี่ยวข้อง') return false;
+        } else if (STATE.fileQuickFilter === 'UNSORTED') {
+          if (f.bureauName && f.topicKey) return false;
+        } else if (STATE.fileQuickFilter === 'ตรวจรับแล้ว') {
+          if (f.status !== 'ตรวจรับแล้ว' && f.status !== 'บันทึกแล้ว') return false;
+        } else if (STATE.fileQuickFilter === 'ส่งแก้ไข') {
+          if (f.status !== 'ส่งแก้ไข' && f.status !== 'ข้อมูลไม่ครบ/ส่งแก้ไข') return false;
+        } else if (STATE.fileQuickFilter !== 'ALL') {
+          if (f.status !== STATE.fileQuickFilter) return false;
+        }
+
+        if (rFilter === '__NONE__' && f.roundId) return false;
+        if (rFilter !== 'ALL' && rFilter !== '__NONE__' && f.roundId !== rFilter) return false;
+
+        if (bFilter === '__NONE__' && f.bureauName) return false;
+        if (bFilter !== 'ALL' && bFilter !== '__NONE__' && f.bureauName !== bFilter) return false;
+
+        if (tFilter === '__NONE__' && f.topicKey) return false;
+        if (tFilter !== 'ALL' && tFilter !== '__NONE__' && f.topicKey !== tFilter) return false;
+
+        if (q) {
+          const hay = [f.recordId, f.fileName, f.senderName, f.bureauName, f.category, f.note, f.fileDate].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderFilesList() {
+      const list = getFilteredFilesList();
+      document.getElementById('filesListCount').textContent = `รายการไฟล์ (${list.length} ไฟล์)`;
+      const container = document.getElementById('filesListContainer');
+
+      if (!list.length) {
+        container.innerHTML = '<div class="p-8 text-center text-xs text-slate-400">ไม่พบไฟล์ตามตัวกรองที่เลือก</div>';
+        return;
+      }
+
+      const topicLabel = (k) => {
+        const obj = STATE.topics.find(t => t.key === k);
+        return obj ? obj.short : '';
+      };
+      const roundLabel = (rid) => {
+        const obj = STATE.rounds.find(r => r.roundId === rid);
+        return obj ? obj.roundName : rid;
+      };
+
+      container.innerHTML = list.map(f => {
+        const isSel = (f.recordId === STATE.selectedFileId);
+        const needsSort = (!f.roundId || !f.bureauName || !f.topicKey);
+        const statusCls = (f.status === 'ตรวจรับแล้ว' || f.status === 'บันทึกแล้ว') ? 'bg-emerald-100 text-emerald-800'
+          : ((f.status === 'ส่งแก้ไข' || f.status === 'ข้อมูลไม่ครบ/ส่งแก้ไข') ? 'bg-rose-100 text-rose-700'
+          : (f.status === 'ไม่เกี่ยวข้อง' ? 'bg-slate-100 text-slate-500' : 'bg-amber-100 text-amber-800'));
+
+        return `
+          <div onclick="selectFileForSort('${escapeJs(f.recordId)}')"
+            class="p-3.5 cursor-pointer transition border-l-4 ${
+              isSel ? 'bg-blue-50/90 border-l-navy-700' : (needsSort ? 'bg-amber-50/30 hover:bg-amber-50/60 border-l-amber-400' : 'bg-white hover:bg-slate-50 border-l-transparent')
+            }">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1">
+                ${f.roundId
+                  ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-900">📅 ${escapeHtml(roundLabel(f.roundId))}</span>`
+                  : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-600 text-white">⏳ รอระบุวันที่/วงรอบ</span>`}
+                ${f.bureauName
+                  ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-navy-700 text-white">${escapeHtml(f.bureauName)}</span>`
+                  : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700">ยังไม่ระบุ บช.</span>`}
+                ${f.topicKey
+                  ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-navy-800">${escapeHtml(topicLabel(f.topicKey))}</span>`
+                  : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">ยังไม่ระบุเรื่อง</span>`}
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${statusCls}">${escapeHtml(f.status)}</span>
+              </div>
+              <span class="text-[10px] text-slate-400 shrink-0">${escapeHtml(String(f.timestamp || '').split(' ')[0])}</span>
+            </div>
+            <p class="text-xs sm:text-sm font-bold text-slate-900 mt-1.5 break-words">${escapeHtml(f.fileName)}</p>
+            <div class="flex items-center justify-between gap-2 mt-1 text-[11px] text-slate-500">
+              <span class="truncate">ผู้ส่ง: ${escapeHtml(f.senderName)}${f.fileDate ? ' • วันที่ไฟล์: ' + escapeHtml(formatThaiShortDateJS(f.fileDate)) : ''}</span>
+              <span class="font-mono text-[10px] text-slate-400 shrink-0">${escapeHtml(f.fileType)} &bull; ${escapeHtml(f.fileSizeKB)} KB</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderSorterBureauButtons() {
+      const box = document.getElementById('sorterBureauButtons');
+      const btns = STATE.bureaus.map(b => {
+        const active = (STATE.selectedBureauDraft === b);
+        return `
+          <button type="button" onclick="STATE.selectedBureauDraft='${escapeJs(b)}'; renderSorterBureauButtons();"
+            class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+              active ? 'bg-amber-400 text-navy-900 shadow-sm ring-2 ring-white' : 'bg-white/15 hover:bg-white/25 text-white'
+            }">
+            ${escapeHtml(b)}
+          </button>
+        `;
+      }).join('');
+      const clearBtn = `
+        <button type="button" onclick="STATE.selectedBureauDraft=''; renderSorterBureauButtons();"
+          class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white/5 hover:bg-white/15 text-blue-200 border border-white/15">
+          ไม่ระบุ
+        </button>
+      `;
+      box.innerHTML = btns + clearBtn;
+    }
+
+    function selectFileForSort(recordId) {
+      const f = STATE.files.find(x => x.recordId === recordId);
+      if (!f) return;
+
+      STATE.selectedFileId = recordId;
+      STATE.selectedBureauDraft = f.bureauName || '';
+      STATE.detectedExcelHint = null;
+      document.getElementById('excelDateHintBanner').classList.add('hidden');
+      renderFilesList();
+
+      document.getElementById('sorterMeta').textContent = `${f.recordId} • ผู้ส่ง: ${f.senderName} • ส่งเมื่อ: ${f.timestamp}`;
+      document.getElementById('sorterTitle').textContent = f.fileName;
+      document.getElementById('sorterTopActions').classList.remove('hidden');
+      document.getElementById('sorterControlsPanel').classList.remove('hidden');
+      document.getElementById('sorterOpenDriveBtn').href = f.fileUrl || '#';
+
+      document.getElementById('sorterRoundSelect').value = f.roundId || '';
+      document.getElementById('sorterFileDateInput').value = f.fileDate || '';
+
+      renderSorterBureauButtons();
+      document.getElementById('sorterTopicSelect').value = f.topicKey || '';
+      const normalizedStatus = (f.status === 'รอตรวจสอบ' || f.status === 'บันทึกแล้ว' || !f.status)
+        ? 'ตรวจรับแล้ว'
+        : (f.status === 'ข้อมูลไม่ครบ/ส่งแก้ไข' ? 'ส่งแก้ไข' : f.status);
+      document.getElementById('sorterStatusSelect').value = normalizedStatus;
+      document.getElementById('sorterNoteInput').value = f.note || '';
+
+      // โหลดตัวอย่างไฟล์ทันที
+      const bodyEl = document.getElementById('sorterPreviewBody');
+      document.getElementById('previewSheetBar').classList.add('hidden');
+      bodyEl.className = 'flex-1 overflow-auto bg-slate-50/70 p-4 flex items-center justify-center';
+      bodyEl.innerHTML = '<div class="text-sm text-navy-700 font-semibold animate-pulse">กำลังโหลดตัวอย่างไฟล์...</div>';
+
+      if (IS_GAS) {
+        if (!f.fileId) {
+          bodyEl.innerHTML = '<div class="text-xs text-rose-500">ไม่พบรหัสไฟล์ (File ID)</div>';
+          return;
+        }
+        google.script.run
+          .withSuccessHandler(res => renderSorterPreview(f, res))
+          .withFailureHandler(err => {
+            bodyEl.innerHTML = `<div class="text-xs text-rose-600 p-4 text-center">โหลดตัวอย่างไฟล์ไม่สำเร็จ: ${escapeHtml(err.message)}</div>`;
+          })
+          .getInboxFilePreview(f.fileId);
+      } else {
+        setTimeout(() => {
+          const demo = buildDemoExcelPreview(f.fileId);
+          renderSorterPreview(f, { success: true, previewType: 'DEMO_EXCEL', sheetNames: demo.sheetNames, demoSheets: demo.sheetsData });
+        }, 140);
+      }
+    }
+
+    function onSorterFileDateChange() {
+      const iso = document.getElementById('sorterFileDateInput').value;
+      if (!iso) return;
+      const matched = matchRoundByDateJS(iso);
+      if (matched) {
+        document.getElementById('sorterRoundSelect').value = matched.roundId;
+        showToast(`จับคู่อัตโนมัติเข้า "${matched.roundName}" (±${matched.toleranceDays} วัน)`, 'info');
+      }
+    }
+
+    function renderSorterPreview(fileObj, res) {
+      const bodyEl = document.getElementById('sorterPreviewBody');
+      const sheetBar = document.getElementById('previewSheetBar');
+
+      if (!res || !res.success) {
+        sheetBar.classList.add('hidden');
+        bodyEl.className = 'flex-1 overflow-auto bg-slate-50 p-6 flex items-center justify-center';
+        bodyEl.innerHTML = `<div class="text-xs text-rose-600 text-center">${escapeHtml(res?.message || 'ไม่สามารถแสดงตัวอย่างไฟล์นี้ได้')}</div>`;
+        return;
+      }
+
+      if (res.previewType === 'EXCEL' && res.base64Data) {
+        try {
+          const wb = XLSX.read(res.base64Data, { type: 'base64' });
+          const sheetsData = {};
+          wb.SheetNames.forEach(name => {
+            const ws = wb.Sheets[name];
+            sheetsData[name] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' }).slice(0, 150);
+          });
+          STATE.previewExcelCache = { sheetNames: wb.SheetNames, sheetsData, activeSheet: wb.SheetNames[0] };
+          renderExcelSheetPreview(wb.SheetNames[0]);
+          return;
+        } catch (err) {
+          // หากอ่านด้วย SheetJS ไม่ได้ ให้ fallback ไป Embed Preview ของ Google Drive
+          res.previewType = 'EMBED';
+        }
+      }
+
+      if (res.previewType === 'DEMO_EXCEL') {
+        STATE.previewExcelCache = {
+          sheetNames: res.sheetNames,
+          sheetsData: res.demoSheets,
+          activeSheet: res.sheetNames[0]
+        };
+        renderExcelSheetPreview(res.sheetNames[0]);
+        return;
+      }
+
+      // แสดงผลแบบ Embed iframe (PDF / รูปภาพ / Word)
+      sheetBar.classList.add('hidden');
+      bodyEl.className = 'flex-1 overflow-hidden bg-slate-200';
+      bodyEl.innerHTML = `<iframe src="${escapeHtml(res.embedUrl || fileObj.embedUrl)}" class="w-full h-full min-h-[420px] border-0"></iframe>`;
+    }
+
+    function renderExcelSheetPreview(sheetName) {
+      const cache = STATE.previewExcelCache;
+      if (!cache) return;
+      cache.activeSheet = sheetName;
+
+      const sheetBar = document.getElementById('previewSheetBar');
+      sheetBar.classList.remove('hidden');
+
+      document.getElementById('previewSheetTabs').innerHTML = cache.sheetNames.map(name => {
+        const active = (name === sheetName);
+        return `
+          <button type="button" onclick="renderExcelSheetPreview('${escapeJs(name)}')"
+            class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+              active ? 'bg-navy-700 text-white shadow-xs' : 'bg-white hover:bg-slate-200 text-slate-700 border border-slate-300'
+            }">
+            ${escapeHtml(name)}
+          </button>
+        `;
+      }).join('');
+
+      const rows = cache.sheetsData[sheetName] || [];
+      let maxCols = 0;
+      rows.forEach(r => { if (r.length > maxCols) maxCols = r.length; });
+      maxCols = Math.min(maxCols, 30);
+
+      document.getElementById('previewSheetMeta').textContent = `แสดง ${rows.length} แถว x ${maxCols} คอลัมน์`;
+
+      // ตัวช่วยอัจฉริยะ: หากไฟล์นี้ยังไม่ได้ระบุวงรอบ/วันที่ ให้ช่วยสแกนหาวันที่จาก 12 แถวแรกของ Excel อัตโนมัติ
+      scanExcelRowsForDateHint(rows.slice(0, 12));
+
+      const bodyEl = document.getElementById('sorterPreviewBody');
+      bodyEl.className = 'flex-1 overflow-auto bg-white';
+
+      if (!rows.length) {
+        bodyEl.innerHTML = '<div class="p-8 text-center text-xs text-slate-400">ชีตนี้ไม่มีข้อมูล</div>';
+        return;
+      }
+
+      const colLetters = [];
+      for (let c = 0; c < maxCols; c++) {
+        colLetters.push(columnToLetter(c));
+      }
+
+      let html = '<table class="excel-grid w-full border-collapse"><thead><tr><th class="w-10 text-center bg-slate-200">#</th>';
+      colLetters.forEach(l => { html += `<th class="text-center">${l}</th>`; });
+      html += '</tr></thead><tbody>';
+
+      rows.forEach((r, rIdx) => {
+        html += '<tr>';
+        html += `<td class="text-center text-slate-400 bg-slate-50 font-mono">${rIdx + 1}</td>`;
+        for (let c = 0; c < maxCols; c++) {
+          const val = (r[c] !== undefined && r[c] !== null) ? String(r[c]) : '';
+          html += `<td>${escapeHtml(val)}</td>`;
+        }
+        html += '</tr>';
+      });
+      html += '</tbody></table>';
+      bodyEl.innerHTML = html;
+    }
+
+    function scanExcelRowsForDateHint(rows) {
+      const banner = document.getElementById('excelDateHintBanner');
+      const curFile = STATE.files.find(x => x.recordId === STATE.selectedFileId);
+      if (!curFile || curFile.roundId) {
+        banner.classList.add('hidden');
+        return;
+      }
+      for (let i = 0; i < rows.length; i++) {
+        const line = (rows[i] || []).join(' ');
+        const found = extractDateFromTextJS(line);
+        if (found) {
+          const matched = matchRoundByDateJS(found.iso);
+          STATE.detectedExcelHint = {
+            iso: found.iso,
+            matchedRoundId: matched ? matched.roundId : '',
+            matchedRoundName: matched ? matched.roundName : ''
+          };
+          document.getElementById('excelDateHintText').innerHTML = matched
+            ? `🔍 พบวันที่ในเนื้อหาไฟล์: <b>${escapeHtml(formatThaiShortDateJS(found.iso))}</b> &rarr; ตรงกับ <b>${escapeHtml(matched.roundName)}</b> (±${matched.toleranceDays} วัน)`
+            : `🔍 พบวันที่ในเนื้อหาไฟล์: <b>${escapeHtml(formatThaiShortDateJS(found.iso))}</b> (ยังไม่ตรงวงรอบที่มีอยู่)`;
+          banner.classList.remove('hidden');
+          return;
+        }
+      }
+      banner.classList.add('hidden');
+    }
+
+    function applyDetectedExcelDate() {
+      if (!STATE.detectedExcelHint) return;
+      document.getElementById('sorterFileDateInput').value = STATE.detectedExcelHint.iso;
+      if (STATE.detectedExcelHint.matchedRoundId) {
+        document.getElementById('sorterRoundSelect').value = STATE.detectedExcelHint.matchedRoundId;
+      }
+      document.getElementById('excelDateHintBanner').classList.add('hidden');
+      showToast('นำวันที่และวงรอบที่ตรวจพบใส่ในช่องเรียบร้อยแล้ว กดบันทึกได้เลย', 'success');
+    }
+
+    function saveFileClassification() {
+      const f = STATE.files.find(x => x.recordId === STATE.selectedFileId);
+      if (!f) return;
+
+      const payload = {
+        recordId: f.recordId,
+        roundId: document.getElementById('sorterRoundSelect').value,
+        fileDate: document.getElementById('sorterFileDateInput').value,
+        bureauName: STATE.selectedBureauDraft,
+        topicKey: document.getElementById('sorterTopicSelect').value,
+        status: document.getElementById('sorterStatusSelect').value,
+        note: document.getElementById('sorterNoteInput').value.trim()
+      };
+
+      const btn = document.getElementById('sorterSaveBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังบันทึก...';
+
+      const onSaved = (msg, newCat, finalRoundId, finalFileDate) => {
+        btn.disabled = false;
+        btn.textContent = '💾 บันทึกการจัดหมวดหมู่';
+        f.roundId = (finalRoundId !== undefined) ? finalRoundId : payload.roundId;
+        f.fileDate = (finalFileDate !== undefined) ? finalFileDate : payload.fileDate;
+        f.bureauName = payload.bureauName;
+        f.topicKey = payload.topicKey;
+        f.status = payload.status;
+        f.note = payload.note;
+        if (newCat) f.category = newCat;
+        document.getElementById('sorterRoundSelect').value = f.roundId || '';
+        document.getElementById('sorterFileDateInput').value = f.fileDate || '';
+        populateRoundSelects();
+        updateNavBadges();
+        renderFilesList();
+        showToast(msg, 'success');
+      };
+
+      if (IS_GAS) {
+        google.script.run
+          .withSuccessHandler(res => {
+            if (res && res.success) onSaved(res.message, res.category, res.roundId, res.fileDate);
+            else {
+              btn.disabled = false;
+              btn.textContent = '💾 บันทึกการจัดหมวดหมู่';
+              showToast('บันทึกไม่สำเร็จ: ' + (res?.message || ''), 'error');
+            }
+          })
+          .withFailureHandler(err => {
+            btn.disabled = false;
+            btn.textContent = '💾 บันทึกการจัดหมวดหมู่';
+            showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+          })
+          .updateInboxFileClassification(payload);
+      } else {
+        setTimeout(() => {
+          let rId = payload.roundId;
+          if (!rId && payload.fileDate) {
+            const m = matchRoundByDateJS(payload.fileDate);
+            if (m) rId = m.roundId;
+          }
+          const tObj = STATE.topics.find(t => t.key === payload.topicKey);
+          onSaved('บันทึกการคัดแยกไฟล์เรียบร้อยแล้ว (โหมดทดสอบ)', tObj ? tObj.folderName : '99_รอคัดแยก', rId, payload.fileDate);
+        }, 160);
+      }
+    }
+
+    // ========================================================================
+    // 6. หน้า 3: ตารางสรุปตัวเลข 10 บช. (บันทึกทับไม่บวกทบ + วาง Ctrl+V จาก Excel)
+    // ========================================================================
+    function switchSummaryForm(formKey) {
+      STATE.summaryFormKey = formKey;
+      initSummaryDraft();
+      renderSummaryView();
+    }
+
+    function initSummaryDraft() {
+      const formDef = SUMMARY_FORMS[STATE.summaryFormKey] || SUMMARY_FORMS.FORM_2;
+      const savedForForm = STATE.bureauSummaries[formDef.key] || {};
+      const draft = {};
+      let latestPeriod = '';
+
+      STATE.bureaus.forEach(bName => {
+        const savedObj = savedForForm[bName];
+        if (savedObj && savedObj.reportPeriod && !latestPeriod) latestPeriod = savedObj.reportPeriod;
+        draft[bName] = {};
+        formDef.columns.forEach(c => {
+          if (c.type === 'number') {
+            draft[bName][c.key] = Number(savedObj && savedObj.data ? savedObj.data[c.key] : 0) || 0;
+          } else if (c.type === 'text' || c.type === 'link') {
+            draft[bName][c.key] = String(savedObj && savedObj.data && savedObj.data[c.key] != null ? savedObj.data[c.key] : '');
+          }
+        });
+      });
+
+      STATE.summaryDraft = draft;
+      const periodInput = document.getElementById('summaryReportPeriod');
+      if (periodInput && !periodInput.value) {
+        const curR = STATE.rounds.find(r => r.roundId === STATE.selectedRoundId);
+        periodInput.value = latestPeriod || (curR ? curR.roundName : '');
+      }
+    }
+
+    function getMatchingLineFilesForBureau(bureauName, topicKey) {
+      return STATE.files.filter(f =>
+        f.bureauName === bureauName &&
+        f.topicKey === topicKey &&
+        f.status !== 'ไม่เกี่ยวข้อง' &&
+        f.fileUrl
+      );
+    }
+
+    function pullLineLinkForBureau(bureauName, colKey) {
+      const formDef = SUMMARY_FORMS[STATE.summaryFormKey] || SUMMARY_FORMS.FORM_2;
+      const files = getMatchingLineFilesForBureau(bureauName, formDef.key);
+      if (!files.length) {
+        showToast(`ยังไม่พบไฟล์จาก LINE ของ ${bureauName} ในหัวข้อนี้`, 'info');
+        return;
+      }
+      const latest = files[0];
+      if (!STATE.summaryDraft[bureauName]) STATE.summaryDraft[bureauName] = {};
+      STATE.summaryDraft[bureauName][colKey] = latest.fileUrl;
+      if (formDef.key === 'OTHER' && !String(STATE.summaryDraft[bureauName].docTitle || '').trim()) {
+        STATE.summaryDraft[bureauName].docTitle = latest.fileName.replace(/\.[^.]+$/, '');
+      }
+      renderSummaryView();
+      showToast(`ดึงลิงก์ไฟล์ "${latest.fileName}" ของ ${bureauName} แล้ว`, 'success');
+    }
+
+    function pullAllLineLinksForCurrentForm() {
+      const formDef = SUMMARY_FORMS[STATE.summaryFormKey] || SUMMARY_FORMS.FORM_2;
+      const linkCol = formDef.columns.find(c => c.type === 'link');
+      if (!linkCol) return;
+      let count = 0;
+      STATE.bureaus.forEach(bName => {
+        const files = getMatchingLineFilesForBureau(bName, formDef.key);
+        if (files.length > 0) {
+          const latest = files[0];
+          if (!STATE.summaryDraft[bName]) STATE.summaryDraft[bName] = {};
+          if (STATE.summaryDraft[bName][linkCol.key] !== latest.fileUrl) {
+            STATE.summaryDraft[bName][linkCol.key] = latest.fileUrl;
+            count++;
+          }
+          if (formDef.key === 'OTHER' && !String(STATE.summaryDraft[bName].docTitle || '').trim()) {
+            STATE.summaryDraft[bName].docTitle = latest.fileName.replace(/\.[^.]+$/, '');
+          }
+        }
+      });
+      renderSummaryView();
+      showToast(
+        count > 0
+          ? `ดึงลิงก์ไฟล์ล่าสุดจาก LINE สำเร็จ ${count} บช. กรุณาตรวจทานแล้วกดบันทึกทับ`
+          : 'ลิงก์ไฟล์ทั้งหมดเป็นเวอร์ชันล่าสุดแล้ว หรือยังไม่มีไฟล์ใหม่ใน LINE',
+        count > 0 ? 'success' : 'info'
+      );
+    }
+
+    function renderSummaryView() {
+      const formDef = SUMMARY_FORMS[STATE.summaryFormKey] || SUMMARY_FORMS.FORM_2;
+      const savedForForm = STATE.bureauSummaries[formDef.key] || {};
+      const hasLinkCol = formDef.columns.some(c => c.type === 'link');
+
+      const linkBar = document.getElementById('summaryLinkToolBar');
+      if (linkBar) linkBar.classList.toggle('hidden', !hasLinkCol);
+
+      // ปุ่มเลือกครบทั้ง 8 หัวข้อ
+      document.getElementById('summaryFormTabs').innerHTML = Object.values(SUMMARY_FORMS).map(f => {
+        const active = (f.key === formDef.key);
+        return `
+          <button type="button" onclick="switchSummaryForm('${f.key}')"
+            class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+              active ? 'bg-navy-700 text-white border-navy-700 shadow-xs' : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
+            }">
+            ${escapeHtml(f.short)}
+          </button>
+        `;
+      }).join('');
+
+      document.getElementById('summaryTableTitle').textContent = formDef.title;
+
+      // หัวตาราง
+      document.getElementById('summaryTableHead').innerHTML = `
+        <tr class="bg-slate-100 text-slate-700 border-b border-slate-300">
+          <th class="px-2.5 py-2.5 text-center font-bold w-10">ลำดับ</th>
+          <th class="px-3 py-2.5 text-left font-bold min-w-[96px]">กองบัญชาการ</th>
+          ${formDef.columns.map(c => {
+            const widthCls = c.type === 'link' ? 'min-w-[230px]' : (c.type === 'text' ? 'min-w-[165px]' : (c.type === 'computed' ? 'bg-blue-50 text-navy-900 min-w-[78px]' : 'min-w-[74px]'));
+            return `<th class="px-2 py-2.5 text-center font-bold ${widthCls}">${escapeHtml(c.label)}</th>`;
+          }).join('')}
+          <th class="px-2.5 py-2.5 text-center font-bold min-w-[92px]">อัปเดตล่าสุด</th>
+        </tr>
+      `;
+
+      const editableCols = formDef.columns.filter(c => c.type !== 'computed');
+      let changedBureausCount = 0;
+
+      // เนื้อหา 10 แถว บช.
+      document.getElementById('summaryTableBody').innerHTML = STATE.bureaus.map((bName, bIdx) => {
+        const d = STATE.summaryDraft[bName] || {};
+        const savedObj = savedForForm[bName];
+        const savedData = savedObj && savedObj.data ? savedObj.data : {};
+        let rowChanged = false;
+
+        const cells = formDef.columns.map(c => {
+          if (c.type === 'computed') {
+            const val = sumKeys(d, c.sumOf || []);
+            return `<td class="px-2 py-2 text-right font-extrabold text-navy-900 bg-blue-50/60" id="sum-comp-${bIdx}-${c.key}">${val.toLocaleString()}</td>`;
+          }
+
+          const eColIdx = editableCols.findIndex(ec => ec.key === c.key);
+
+          if (c.type === 'number') {
+            const curVal = Number(d[c.key] || 0);
+            const oldVal = Number(savedData[c.key] || 0);
+            const diff = curVal - oldVal;
+            const isDiff = (savedObj && diff !== 0) || (!savedObj && curVal !== 0);
+            if (isDiff) rowChanged = true;
+
+            const diffHtml = isDiff
+              ? `<div class="text-[10px] text-right mt-0.5 font-bold ${diff > 0 ? 'text-emerald-600' : 'text-rose-600'}">เดิม ${oldVal} (${diff > 0 ? '+' + diff : diff})</div>`
+              : '';
+
+            return `
+              <td class="px-1.5 py-1.5 align-top">
+                <input type="number" min="0" value="${curVal}"
+                  data-bidx="${bIdx}" data-cidx="${eColIdx}" data-bname="${escapeHtml(bName)}" data-ckey="${c.key}"
+                  oninput="onSummaryCellInput(${bIdx}, '${escapeJs(bName)}', '${c.key}', this.value, 'number')"
+                  onpaste="onSummaryCellPaste(event, ${bIdx}, ${eColIdx})"
+                  class="summary-input ${isDiff ? 'changed' : ''}" />
+                ${diffHtml}
+              </td>
+            `;
+          }
+
+          if (c.type === 'link') {
+            const curVal = String(d[c.key] || '').trim();
+            const oldVal = String(savedData[c.key] || '').trim();
+            const isDiff = curVal !== oldVal;
+            if (isDiff) rowChanged = true;
+
+            const lineFiles = getMatchingLineFilesForBureau(bName, formDef.key);
+            const hasValidUrl = /^https?:\/\//i.test(curVal);
+
+            return `
+              <td class="px-1.5 py-1.5 align-top space-y-1">
+                <div class="flex items-center gap-1">
+                  <input type="url" value="${escapeHtml(curVal)}" placeholder="วางลิงก์ไฟล์ Drive / URL..."
+                    oninput="onSummaryCellInput(${bIdx}, '${escapeJs(bName)}', '${c.key}', this.value, 'link')"
+                    onpaste="onSummaryCellPaste(event, ${bIdx}, ${eColIdx})"
+                    class="summary-text-input ${isDiff ? 'changed' : ''}" />
+                  ${hasValidUrl
+                    ? `<a href="${escapeHtml(curVal)}" target="_blank" rel="noopener noreferrer" title="เปิดไฟล์เอกสาร"
+                        class="px-2 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0 no-print">🔗 เปิด</a>`
+                    : ''}
+                </div>
+                ${lineFiles.length > 0
+                  ? `<div class="flex flex-wrap items-center gap-1 no-print">
+                      <button type="button" onclick="pullLineLinkForBureau('${escapeJs(bName)}','${c.key}')"
+                        class="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-navy-800 border border-blue-200 text-[10px] font-bold transition">
+                        ⚡ ดึงไฟล์ LINE (${lineFiles.length})
+                      </button>
+                      <button type="button" onclick="openFilteredFiles('${escapeJs(bName)}','${formDef.key}')"
+                        class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-semibold truncate max-w-[145px]"
+                        title="${escapeHtml(lineFiles[0].fileName)}">
+                        📄 ${escapeHtml(lineFiles[0].fileName)}
+                      </button>
+                    </div>`
+                  : `<div class="text-[10px] text-slate-400">ยังไม่มีไฟล์ใน LINE (วางลิงก์เองได้)</div>`}
+              </td>
+            `;
+          }
+
+          // type === 'text'
+          const curStr = String(d[c.key] || '');
+          const oldStr = String(savedData[c.key] || '');
+          const isDiff = curStr.trim() !== oldStr.trim();
+          if (isDiff) rowChanged = true;
+
+          return `
+            <td class="px-1.5 py-1.5 align-top">
+              <input type="text" value="${escapeHtml(curStr)}" placeholder="${escapeHtml(c.placeholder || 'ระบุข้อความ...')}"
+                oninput="onSummaryCellInput(${bIdx}, '${escapeJs(bName)}', '${c.key}', this.value, 'text')"
+                onpaste="onSummaryCellPaste(event, ${bIdx}, ${eColIdx})"
+                class="summary-text-input ${isDiff ? 'changed' : ''}" />
+            </td>
+          `;
+        }).join('');
+
+        if (rowChanged) changedBureausCount++;
+
+        return `
+          <tr class="hover:bg-slate-50/70 transition">
+            <td class="px-2.5 py-2 text-center font-semibold text-slate-500">${bIdx + 1}</td>
+            <td class="px-3 py-2 font-bold text-navy-900">${escapeHtml(bName)}</td>
+            ${cells}
+            <td class="px-2 py-2 text-center text-[11px] text-slate-500">${escapeHtml(savedObj ? String(savedObj.updatedAt || '-').split(' ')[0] : 'ยังไม่บันทึก')}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const badge = document.getElementById('summaryChangedBadge');
+      if (changedBureausCount > 0) {
+        badge.textContent = `มีการแก้ไข ${changedBureausCount} บช. (ยังไม่บันทึก)`;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+
+      renderSummaryTotalsFooter();
+    }
+
+    function onSummaryCellInput(bIdx, bureauName, colKey, rawVal, colType) {
+      if (!STATE.summaryDraft[bureauName]) STATE.summaryDraft[bureauName] = {};
+      if (colType === 'number') {
+        STATE.summaryDraft[bureauName][colKey] = Math.max(0, Number(rawVal) || 0);
+      } else {
+        STATE.summaryDraft[bureauName][colKey] = String(rawVal || '');
+      }
+
+      const formDef = SUMMARY_FORMS[STATE.summaryFormKey] || SUMMARY_FORMS.FORM_2;
+      const d = STATE.summaryDraft[bureauName];
+      formDef.columns.filter(c => c.type === 'computed').forEach(c => {
+        const el = document.getElementById(`sum-comp-${bIdx}-${c.key}`);
+        if (el) el.textContent = sumKeys(d, c.sumOf || []).toLocaleString();
+      });
+
+      // อัปเดตแถวรวมทั้ง ตร. ทันที
+      renderSummaryTotalsFooter();
+      const badge = document.getElementById('summaryChangedBadge');
+      badge.textContent = 'มีการแก้ไขข้อมูล (กดบันทึกทับเพื่อยืนยัน)';
+      badge.classList.remove('hidden');
+    }
+
+    // รองรับการคัดลอกจาก Excel แล้วกด Ctrl+V ลงตาราง 10 บช. โดยตรง (ทั้งตัวเลข ข้อความ และลิงก์)
+    function onSummaryCellPaste(evt, startBIdx, startColIdx) {
+      const clip = (evt.clipboardData || window.clipboardData).getData('text');
+      if (!clip || (!clip.includes('\t') && !clip.includes('\n'))) return;
+      evt.preventDefault();
+
+      const formDef = SUMMARY_FORMS[STATE.summaryFormKey] || SUMMARY_FORMS.FORM_2;
+      const editableCols = formDef.columns.filter(c => c.type !== 'computed');
+      const lines = clip.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter(l => l.trim() !== '');
+
+      let filledCells = 0;
+      lines.forEach((line, rOffset) => {
+        const bIdx = startBIdx + rOffset;
+        if (bIdx >= STATE.bureaus.length) return;
+        const bName = STATE.bureaus[bIdx];
+        const parts = line.split('\t');
+        parts.forEach((cellVal, cOffset) => {
+          const cIdx = startColIdx + cOffset;
+          if (cIdx >= editableCols.length) return;
+          const col = editableCols[cIdx];
+          if (col.type === 'number') {
+            const cleaned = Number(String(cellVal).replace(/,/g, '').trim());
+            if (!isNaN(cleaned) && cleaned >= 0) {
+              STATE.summaryDraft[bName][col.key] = cleaned;
+              filledCells++;
+            }
+          } else {
+            STATE.summaryDraft[bName][col.key] = String(cellVal).trim();
+            filledCells++;
+          }
+        });
+      });
+
+      renderSummaryView();
+      showToast(`วางข้อมูลจาก Excel สำเร็จ (${filledCells} ช่อง) กรุณาตรวจสอบแล้วกดบันทึกทับ`, 'success');
+    }
+
+    function renderSummaryTotalsFooter() {
+      const formDef = SUMMARY_FORMS[STATE.summaryFormKey] || SUMMARY_FORMS.FORM_2;
+      const cellsHtml = formDef.columns.map(c => {
+        if (c.type === 'computed' || c.type === 'number') {
+          const total = STATE.bureaus.reduce((sum, bName) => {
+            const d = STATE.summaryDraft[bName] || {};
+            if (c.type === 'computed') return sum + sumKeys(d, c.sumOf || []);
+            return sum + (Number(d[c.key] || 0) || 0);
+          }, 0);
+          return `<td class="px-2 py-3 text-right text-sm">${total.toLocaleString()}</td>`;
+        }
+        const filledCount = STATE.bureaus.filter(bName => String((STATE.summaryDraft[bName] || {})[c.key] || '').trim() !== '').length;
+        if (c.type === 'link') {
+          return `<td class="px-2 py-3 text-center text-xs text-emerald-700">มีลิงก์ ${filledCount}/${STATE.bureaus.length} บช.</td>`;
+        }
+        return `<td class="px-2 py-3 text-center text-xs text-slate-600">${filledCount > 0 ? `บันทึกแล้ว ${filledCount} บช.` : '-'}</td>`;
+      }).join('');
+
+      document.getElementById('summaryTableFoot').innerHTML = `
+        <tr class="bg-navy-50 text-navy-900 font-extrabold border-t-2 border-navy-600/40">
+          <td colspan="2" class="px-3 py-3 text-right">รวมทั้ง ${escapeHtml(STATE.orgName)}</td>
+          ${cellsHtml}
+          <td class="px-2 py-3 text-center text-xs text-slate-500">10 บช.</td>
+        </tr>
+      `;
+    }
+
+    function saveSummaryBatch() {
+      const formDef = SUMMARY_FORMS[STATE.summaryFormKey] || SUMMARY_FORMS.FORM_2;
+      const reportPeriod = document.getElementById('summaryReportPeriod').value.trim();
+
+      const rows = STATE.bureaus.map(bName => {
+        const d = Object.assign({}, STATE.summaryDraft[bName] || {});
+        formDef.columns.filter(c => c.type === 'computed').forEach(c => {
+          d[c.key] = sumKeys(d, c.sumOf || []);
+        });
+
+        let summaryText = '';
+        if (formDef.key === 'OTHER') {
+          const title = String(d.docTitle || '').trim() || '(ไม่ระบุชื่อเรื่อง)';
+          const linkNote = String(d.fileLink || '').trim() ? ' [มีลิงก์เอกสาร]' : ' [ยังไม่มีลิงก์]';
+          summaryText = title + linkNote;
+        } else {
+          const parts = [];
+          formDef.columns.forEach(c => {
+            if (c.type === 'computed') parts.push(`${c.label} ${d[c.key]}`);
+            else if (c.type === 'number' && !formDef.columns.some(cc => cc.type === 'computed' && (cc.sumOf || []).includes(c.key))) {
+              parts.push(`${c.label} ${Number(d[c.key] || 0)}`);
+            } else if (c.type === 'link' && String(d[c.key] || '').trim()) {
+              parts.push('มีลิงก์ไฟล์');
+            }
+          });
+          summaryText = parts.join(' / ') || '-';
+        }
+        return { bureauName: bName, data: d, summaryText, refDocId: '-' };
+      });
+
+      const columnsMeta = formDef.columns.map(c => ({ key: c.key, label: c.label, type: c.type }));
+      const payload = { formKey: formDef.key, reportPeriod, rows, columnsMeta };
+
+      const btn = document.getElementById('summarySaveBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังบันทึก...';
+
+      if (IS_GAS) {
+        google.script.run
+          .withSuccessHandler(res => {
+            btn.disabled = false;
+            btn.textContent = '💾 บันทึกทับยอด 10 บช.';
+            if (res && res.success) {
+              showToast(res.message, 'success');
+              loadAppData(false);
+            } else {
+              showToast('บันทึกไม่สำเร็จ: ' + (res?.message || ''), 'error');
+            }
+          })
+          .withFailureHandler(err => {
+            btn.disabled = false;
+            btn.textContent = '💾 บันทึกทับยอด 10 บช.';
+            showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+          })
+          .saveBureauSummariesBatch(payload);
+      } else {
+        setTimeout(() => {
+          btn.disabled = false;
+          btn.textContent = '💾 บันทึกทับยอด 10 บช.';
+          if (!STATE.bureauSummaries[formDef.key]) STATE.bureauSummaries[formDef.key] = {};
+          const nowStr = new Date().toLocaleDateString('th-TH') + ' ' + new Date().toTimeString().slice(0, 8);
+          rows.forEach(r => {
+            const oldObj = STATE.bureauSummaries[formDef.key][r.bureauName];
+            const hasVal = Object.values(r.data).some(v => typeof v === 'number' ? v > 0 : String(v || '').trim() !== '');
+            if (!oldObj && !hasVal) return;
+            if (oldObj && JSON.stringify(oldObj.data) === JSON.stringify(r.data)) return;
+            STATE.demoRevisions.unshift({
+              updatedAt: nowStr, formKey: formDef.key, bureauName: r.bureauName, refDocId: '-',
+              actionType: oldObj ? 'อัปเดตทับข้อมูลเดิม' : 'บันทึกข้อมูลใหม่',
+              oldSummary: oldObj ? 'ข้อมูลเดิมก่อนแก้ไข' : '(ไม่มีข้อมูลเดิม)',
+              newSummary: r.summaryText
+            });
+            STATE.bureauSummaries[formDef.key][r.bureauName] = { updatedAt: nowStr, reportPeriod, data: r.data };
+          });
+          renderSummaryView();
+          showToast('บันทึกทับข้อมูลสรุป 10 บช. เรียบร้อยแล้ว (โหมดทดสอบ)', 'success');
+        }, 180);
+      }
+    }
+
+    function exportSummaryCSV() {
+      const formDef = SUMMARY_FORMS[STATE.summaryFormKey] || SUMMARY_FORMS.FORM_2;
+      const reportPeriod = document.getElementById('summaryReportPeriod').value.trim() || '-';
+      const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const headers = ['ลำดับ', 'กองบัญชาการ', 'รอบรายงาน', ...formDef.columns.map(c => c.label)];
+      const csvRows = [headers.map(csvCell).join(',')];
+
+      const totals = formDef.columns.map(() => 0);
+      const nonEmpty = formDef.columns.map(() => 0);
+      STATE.bureaus.forEach((bName, idx) => {
+        const d = STATE.summaryDraft[bName] || {};
+        const vals = formDef.columns.map((c, cIdx) => {
+          if (c.type === 'computed' || c.type === 'number') {
+            const v = c.type === 'computed' ? sumKeys(d, c.sumOf || []) : (Number(d[c.key] || 0) || 0);
+            totals[cIdx] += v;
+            return v;
+          }
+          const s = String(d[c.key] || '').trim();
+          if (s) nonEmpty[cIdx]++;
+          return csvCell(s);
+        });
+        csvRows.push([idx + 1, csvCell(bName), csvCell(reportPeriod), ...vals].join(','));
+      });
+      const totalCells = formDef.columns.map((c, i) => {
+        if (c.type === 'computed' || c.type === 'number') return totals[i];
+        if (c.type === 'link') return csvCell(`มีลิงก์ ${nonEmpty[i]}/${STATE.bureaus.length} บช.`);
+        return csvCell(nonEmpty[i] > 0 ? `บันทึกแล้ว ${nonEmpty[i]} บช.` : '-');
+      });
+      csvRows.push(['', csvCell(`รวมทั้ง ${STATE.orgName}`), '', ...totalCells].join(','));
+
+      const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `สรุป10บช_${formDef.key}_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('ส่งออกไฟล์ Excel (CSV) เรียบร้อยแล้ว', 'success');
+    }
+
+    // ========================================================================
+    // 7. Modal ประวัติค่าเดิมย้อนหลัง
+    // ========================================================================
+    function openRevisionModal() {
+      const modal = document.getElementById('revisionModal');
+      const body = document.getElementById('revisionModalBody');
+      const formDef = SUMMARY_FORMS[STATE.summaryFormKey] || SUMMARY_FORMS.FORM_2;
+      document.getElementById('revisionModalSub').textContent = `ประวัติการแก้ไข: ${formDef.title}`;
+      body.innerHTML = '<div class="p-6 text-center text-xs text-slate-400">กำลังโหลดประวัติ...</div>';
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const renderList = (list) => {
+        if (!list || !list.length) {
+          body.innerHTML = '<div class="p-8 text-center text-xs text-slate-400 bg-white rounded-xl border">ยังไม่มีประวัติการแก้ไขตัวเลขในแบบฟอร์มนี้</div>';
+          return;
+        }
+        body.innerHTML = list.map(r => `
+          <div class="bg-white rounded-xl border border-slate-200 p-3.5 text-xs space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-navy-700 text-white font-bold">${escapeHtml(r.bureauName)}</span>
+                <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">${escapeHtml(r.actionType)}</span>
+              </div>
+              <span class="text-[11px] text-slate-400">${escapeHtml(r.updatedAt)}</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <div class="p-2 rounded-lg bg-slate-50 border border-slate-200">
+                <span class="text-[10px] font-bold text-slate-400 block">ค่าเดิม (ก่อนทับ)</span>
+                <span class="text-slate-700">${escapeHtml(r.oldSummary)}</span>
+              </div>
+              <div class="p-2 rounded-lg bg-emerald-50 border border-emerald-200">
+                <span class="text-[10px] font-bold text-emerald-700 block">ค่าใหม่ (หลังทับ)</span>
+                <span class="text-emerald-900 font-semibold">${escapeHtml(r.newSummary)}</span>
+              </div>
+            </div>
+          </div>
+        `).join('');
+      };
+
+      if (IS_GAS) {
+        google.script.run
+          .withSuccessHandler(res => renderList(res && res.success ? res.revisions : []))
+          .withFailureHandler(() => renderList([]))
+          .getRevisionHistory(formDef.key);
+      } else {
+        setTimeout(() => renderList(STATE.demoRevisions.filter(x => x.formKey === formDef.key)), 120);
+      }
+    }
+
+    function closeRevisionModal() {
+      const modal = document.getElementById('revisionModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // ========================================================================
+    // 8. Modal จัดการวันที่วงรอบอัตโนมัติ (±2–3 วัน)
+    // ========================================================================
+    function openRoundModal() {
+      const modal = document.getElementById('roundModal');
+      const todayISO = new Date().toISOString().slice(0, 10);
+      document.getElementById('newRoundDate').value = todayISO;
+      document.getElementById('newRoundTolerance').value = String(STATE.defaultToleranceDays || 3);
+      autoFillNewRoundName();
+      renderRoundsModalList();
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeRoundModal() {
+      const modal = document.getElementById('roundModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function autoFillNewRoundName() {
+      const iso = document.getElementById('newRoundDate').value;
+      if (iso) {
+        document.getElementById('newRoundName').value = 'รอบวันที่ ' + formatThaiShortDateJS(iso);
+      }
+    }
+
+    function renderRoundsModalList() {
+      const box = document.getElementById('roundsModalList');
+      if (!STATE.rounds.length) {
+        box.innerHTML = '<div class="p-4 text-center text-xs text-slate-400 bg-white rounded-xl border">ยังไม่มีวงรอบในระบบ</div>';
+        return;
+      }
+      box.innerHTML = STATE.rounds.map(r => {
+        const fileCnt = STATE.files.filter(f => f.roundId === r.roundId && f.status !== 'ไม่เกี่ยวข้อง').length;
+        const rangeTxt = formatRoundRangeThai(r.targetDate, r.toleranceDays);
+        return `
+          <div class="bg-white rounded-xl border border-slate-200 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-navy-900">📅 ${escapeHtml(r.roundName)}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-navy-800">${fileCnt} ไฟล์</span>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-0.5">
+                รับไฟล์อัตโนมัติช่วง: <b>${escapeHtml(rangeTxt)}</b> (วันที่เป้าหมาย ${escapeHtml(r.targetDate || '-')})
+              </p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <label class="text-[11px] text-slate-500">ระยะเผื่อ:</label>
+              <select onchange="updateRoundToleranceUI('${escapeJs(r.roundId)}', this.value)"
+                class="px-2 py-1 rounded-lg text-xs font-bold border border-slate-300 bg-slate-50 outline-none">
+                <option value="3" ${r.toleranceDays === 3 ? 'selected' : ''}>± 3 วัน</option>
+                <option value="2" ${r.toleranceDays === 2 ? 'selected' : ''}>± 2 วัน</option>
+                <option value="1" ${r.toleranceDays === 1 ? 'selected' : ''}>± 1 วัน</option>
+                <option value="0" ${r.toleranceDays === 0 ? 'selected' : ''}>ตรงวัน</option>
+              </select>
+              <button type="button" onclick="STATE.selectedRoundId='${escapeJs(r.roundId)}'; closeRoundModal(); refreshAllViews();"
+                class="px-2.5 py-1 rounded-lg text-xs font-bold bg-navy-50 hover:bg-navy-100 text-navy-800 transition">
+                เปิดดู
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function createNewRoundUI() {
+      const targetDate = document.getElementById('newRoundDate').value;
+      const toleranceDays = Number(document.getElementById('newRoundTolerance').value || 3);
+      const roundName = document.getElementById('newRoundName').value.trim();
+      if (!targetDate) { showToast('กรุณาเลือกวันที่ของวงรอบ', 'error'); return; }
+
+      const btn = document.getElementById('createRoundBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังเพิ่ม...';
+
+      const payload = { targetDate, toleranceDays, roundName };
+      if (IS_GAS) {
+        google.script.run
+          .withSuccessHandler(res => {
+            btn.disabled = false;
+            btn.textContent = '+ เพิ่มวงรอบนี้';
+            if (res && res.success) {
+              STATE.selectedRoundId = res.roundId || STATE.selectedRoundId;
+              showToast(res.message, 'success');
+              loadAppData(false);
+              setTimeout(renderRoundsModalList, 350);
+            } else {
+              showToast('เพิ่มวงรอบไม่สำเร็จ: ' + (res?.message || ''), 'error');
+            }
+          })
+          .withFailureHandler(err => {
+            btn.disabled = false;
+            btn.textContent = '+ เพิ่มวงรอบนี้';
+            showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+          })
+          .createReportingRound(payload);
+      } else {
+        setTimeout(() => {
+          btn.disabled = false;
+          btn.textContent = '+ เพิ่มวงรอบนี้';
+          const rid = 'ROUND-' + targetDate.replace(/-/g, '');
+          const rObj = { roundId: rid, roundName: roundName || ('รอบวันที่ ' + formatThaiShortDateJS(targetDate)), targetDate, toleranceDays, status: 'AUTO', note: '' };
+          STATE.rounds = [rObj, ...STATE.rounds.filter(x => x.targetDate !== targetDate)];
+          STATE.rounds.sort((a, b) => String(b.targetDate).localeCompare(String(a.targetDate)));
+          STATE.selectedRoundId = rid;
+          const cnt = autoMatchPendingDemo();
+          renderRoundsModalList();
+          refreshAllViews();
+          showToast(`เพิ่ม "${rObj.roundName}" (±${toleranceDays} วัน) แล้ว` + (cnt ? ` จับคู่ไฟล์รอ ${cnt} ไฟล์` : ''), 'success');
+        }, 150);
+      }
+    }
+
+    function updateRoundToleranceUI(roundId, newTol) {
+      const r = STATE.rounds.find(x => x.roundId === roundId);
+      if (!r) return;
+      const tol = Number(newTol);
+      if (IS_GAS) {
+        google.script.run
+          .withSuccessHandler(res => {
+            if (res && res.success) {
+              showToast(res.message, 'success');
+              loadAppData(false);
+              setTimeout(renderRoundsModalList, 350);
+            }
+          })
+          .updateReportingRound({ roundId: r.roundId, roundName: r.roundName, targetDate: r.targetDate, toleranceDays: tol });
+      } else {
+        r.toleranceDays = tol;
+        autoMatchPendingDemo();
+        renderRoundsModalList();
+        refreshAllViews();
+        showToast(`ปรับระยะเผื่อของ ${r.roundName} เป็น ±${tol} วันแล้ว`, 'success');
+      }
+    }
+
+    function generateThursdayRoundsUI() {
+      const tol = Number(document.getElementById('newRoundTolerance').value || 3);
+      const btn = document.getElementById('genThursdayBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังสร้าง...';
+
+      if (IS_GAS) {
+        google.script.run
+          .withSuccessHandler(res => {
+            btn.disabled = false;
+            btn.textContent = 'สร้าง 4 สัปดาห์ทันที';
+            if (res && res.success) {
+              showToast(res.message, 'success');
+              loadAppData(false);
+              setTimeout(renderRoundsModalList, 350);
+            } else {
+              showToast('สร้างวงรอบไม่สำเร็จ: ' + (res?.message || ''), 'error');
+            }
+          })
+          .withFailureHandler(err => {
+            btn.disabled = false;
+            btn.textContent = 'สร้าง 4 สัปดาห์ทันที';
+            showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+          })
+          .generateThursdayRounds({ weeks: 4, toleranceDays: tol });
+      } else {
+        setTimeout(() => {
+          btn.disabled = false;
+          btn.textContent = 'สร้าง 4 สัปดาห์ทันที';
+          const dates = ['2026-12-17', '2026-12-24', '2026-12-31'];
+          dates.forEach(d => {
+            if (!STATE.rounds.some(x => x.targetDate === d)) {
+              STATE.rounds.unshift({ roundId: 'ROUND-' + d.replace(/-/g, ''), roundName: 'รอบวันที่ ' + formatThaiShortDateJS(d), targetDate: d, toleranceDays: tol, status: 'AUTO', note: '' });
+            }
+          });
+          STATE.rounds.sort((a, b) => String(b.targetDate).localeCompare(String(a.targetDate)));
+          renderRoundsModalList();
+          refreshAllViews();
+          showToast('สร้างวงรอบวันพฤหัสบดีล่วงหน้าเรียบร้อยแล้ว (โหมดทดสอบ)', 'success');
+        }, 160);
+      }
+    }
+
+    function runAutoMatchPending() {
+      const btn = document.getElementById('autoMatchBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'กำลังจับคู่...'; }
+      if (IS_GAS) {
+        google.script.run
+          .withSuccessHandler(res => {
+            if (btn) { btn.disabled = false; btn.textContent = '⚡ จับคู่วันที่อัตโนมัติ'; }
+            if (res && res.success) {
+              showToast(res.message, res.matchedCount > 0 ? 'success' : 'info');
+              loadAppData(false);
+            }
+          })
+          .withFailureHandler(err => {
+            if (btn) { btn.disabled = false; btn.textContent = '⚡ จับคู่วันที่อัตโนมัติ'; }
+            showToast('เกิดข้อผิดพลาด: ' + err.message, 'error');
+          })
+          .runAutoMatchPendingFiles();
+      } else {
+        setTimeout(() => {
+          if (btn) { btn.disabled = false; btn.textContent = '⚡ จับคู่วันที่อัตโนมัติ'; }
+          const cnt = autoMatchPendingDemo();
+          refreshAllViews();
+          showToast(cnt > 0 ? `จับคู่ไฟล์เข้าวงรอบอัตโนมัติสำเร็จ ${cnt} ไฟล์` : 'ไม่พบไฟล์รอเพิ่มเติมที่มีวันที่ในชื่อไฟล์ตรงวงรอบ', cnt > 0 ? 'success' : 'info');
+        }, 150);
+      }
+    }
+
+    function autoMatchPendingDemo() {
+      let cnt = 0;
+      STATE.files.forEach(f => {
+        if (f.roundId) return;
+        let iso = f.fileDate;
+        if (!iso) {
+          const ex = extractDateFromTextJS(f.fileName);
+          if (ex) { iso = ex.iso; f.fileDate = iso; }
+        }
+        if (iso) {
+          const m = matchRoundByDateJS(iso);
+          if (m) { f.roundId = m.roundId; cnt++; }
+        }
+      });
+      return cnt;
+    }
+
+    // ========================================================================
+    // 9. ฟังก์ชันจัดการวันที่และช่วยเหลือทั่วไป
+    // ========================================================================
+    function matchRoundByDateJS(fileDateISO) {
+      if (!fileDateISO) return null;
+      let best = null, bestDiff = 99999;
+      STATE.rounds.forEach(r => {
+        if (!r.targetDate) return;
+        const diff = Math.abs(diffDaysISOJS(fileDateISO, r.targetDate));
+        if (diff <= (r.toleranceDays || 3) && diff < bestDiff) {
+          bestDiff = diff;
+          best = r;
+        }
+      });
+      return best;
+    }
+
+    function diffDaysISOJS(aStr, bStr) {
+      const a = String(aStr).split('-').map(Number);
+      const b = String(bStr).split('-').map(Number);
+      if (a.length !== 3 || b.length !== 3) return 99999;
+      return Math.round((Date.UTC(a[0], a[1] - 1, a[2]) - Date.UTC(b[0], b[1] - 1, b[2])) / 86400000);
+    }
+
+    function formatThaiShortDateJS(iso) {
+      if (!iso) return '-';
+      const months = ['', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+      const p = String(iso).split('-').map(Number);
+      if (p.length !== 3) return iso;
+      return `${p[2]} ${months[p[1]] || ''} ${String(p[0] + 543).slice(-2)}`;
+    }
+
+    function formatRoundRangeThai(targetISO, tolDays) {
+      if (!targetISO) return '-';
+      const p = targetISO.split('-').map(Number);
+      const d1 = new Date(Date.UTC(p[0], p[1] - 1, p[2] - (tolDays || 0)));
+      const d2 = new Date(Date.UTC(p[0], p[1] - 1, p[2] + (tolDays || 0)));
+      return `${formatThaiShortDateJS(d1.toISOString().slice(0, 10))} – ${formatThaiShortDateJS(d2.toISOString().slice(0, 10))}`;
+    }
+
+    function extractDateFromTextJS(text) {
+      const s = String(text || '').trim();
+      if (!s) return null;
+      const thaiMonths = {
+        'มกราคม': 1, 'ม.ค.': 1, 'ม.ค': 1, 'มค.': 1, 'มค': 1,
+        'กุมภาพันธ์': 2, 'ก.พ.': 2, 'ก.พ': 2, 'กพ.': 2, 'กพ': 2,
+        'มีนาคม': 3, 'มี.ค.': 3, 'มี.ค': 3, 'มีค.': 3, 'มีค': 3,
+        'เมษายน': 4, 'เม.ย.': 4, 'เม.ย': 4, 'เมย.': 4, 'เมย': 4,
+        'พฤษภาคม': 5, 'พ.ค.': 5, 'พ.ค': 5, 'พค.': 5, 'พค': 5,
+        'มิถุนายน': 6, 'มิ.ย.': 6, 'มิ.ย': 6, 'มิย.': 6, 'มิย': 6,
+        'กรกฎาคม': 7, 'ก.ค.': 7, 'ก.ค': 7, 'กค.': 7, 'กค': 7,
+        'สิงหาคม': 8, 'ส.ค.': 8, 'ส.ค': 8, 'สค.': 8, 'สค': 8,
+        'กันยายน': 9, 'ก.ย.': 9, 'ก.ย': 9, 'กย.': 9, 'กย': 9,
+        'ตุลาคม': 10, 'ต.ค.': 10, 'ต.ค': 10, 'ตค.': 10, 'ตค': 10,
+        'พฤศจิกายน': 11, 'พ.ย.': 11, 'พ.ย': 11, 'พย.': 11, 'พย': 11,
+        'ธันวาคม': 12, 'ธ.ค.': 12, 'ธ.ค': 12, 'ธค.': 12, 'ธค': 12
+      };
+      const normY = (y) => (y >= 2400 && y <= 2650) ? y - 543 : (y >= 2015 && y <= 2040 ? y : (y >= 60 && y <= 99 ? 2500 + y - 543 : (y >= 20 && y <= 40 ? 2000 + y : 0)));
+      const validISO = (y, m, d) => {
+        if (y < 2020 || y > 2035 || m < 1 || m > 12 || d < 1 || d > 31) return '';
+        const dt = new Date(Date.UTC(y, m - 1, d));
+        if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return '';
+        return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      };
+
+      const mThai = s.match(/(?:^|[^\d])(\d{1,2})\s*[-_/.]?\s*(มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม|ม\.?ค\.?|ก\.?พ\.?|มี\.?ค\.?|เม\.?ย\.?|พ\.?ค\.?|มิ\.?ย\.?|ก\.?ค\.?|ส\.?ค\.?|ก\.?ย\.?|ต\.?ค\.?|พ\.?ย\.?|ธ\.?ค\.?)\s*[-_/.]?\s*(?:พ\.?ศ\.?\s*)?(\d{2,4})(?!\d)/);
+      if (mThai) {
+        const iso = validISO(normY(Number(mThai[3])), thaiMonths[mThai[2].replace(/\s+/g, '')], Number(mThai[1]));
+        if (iso) return { iso };
+      }
+      const mYMD = s.match(/(?:^|[^\d])((?:20\d{2}|25\d{2}))[-_/.](\d{1,2})[-_/.](\d{1,2})(?!\d)/);
+      if (mYMD) {
+        const iso = validISO(normY(Number(mYMD[1])), Number(mYMD[2]), Number(mYMD[3]));
+        if (iso) return { iso };
+      }
+      const mDMY = s.match(/(?:^|[^\d])(\d{1,2})[-_/.](\d{1,2})[-_/.](\d{2,4})(?!\d)/);
+      if (mDMY) {
+        const iso = validISO(normY(Number(mDMY[3])), Number(mDMY[2]), Number(mDMY[1]));
+        if (iso) return { iso };
+      }
+      const m6 = s.match(/(?:^|[^\d])(\d{2})(\d{2})(6[5-9]|7[0-5])(?!\d)/);
+      if (m6) {
+        const iso = validISO(normY(Number(m6[3])), Number(m6[2]), Number(m6[1]));
+        if (iso) return { iso };
+      }
+      return null;
+    }
+
+    function columnToLetter(index) {
+      let letter = '';
+      let n = index;
+      while (n >= 0) {
+        letter = String.fromCharCode((n % 26) + 65) + letter;
+        n = Math.floor(n / 26) - 1;
+      }
+      return letter;
+    }
+
+    function showToast(message, type) {
+      const box = document.getElementById('toastContainer');
+      const div = document.createElement('div');
+      const styles = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : (type === 'info' ? 'bg-navy-800 text-white' : 'bg-emerald-600 text-white');
+      div.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-bold flex items-center justify-between gap-2 animate-fade-in ${styles}`;
+      div.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      box.appendChild(div);
+      setTimeout(() => {
+        div.style.opacity = '0';
+        div.style.transition = 'opacity 0.25s';
+        setTimeout(() => div.remove(), 260);
+      }, 3600);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function escapeJs(str) {
+      return String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>
